@@ -12,7 +12,7 @@ tar --zstd -cf "$tmp/datasets.tar.zst" \
   DataSets/calibrated DataSets/datapipeline/weather
 ls -lh "$tmp/datasets.tar.zst"
 if r2 s3 ls "s3://${STATE_BUCKET}/${STATE_KEY}" >/dev/null 2>&1; then
-  r2 s3 cp "s3://${STATE_BUCKET}/${STATE_KEY}" "s3://${STATE_BUCKET}/state/datasets.prev.tar.zst" --copy-props none --only-show-errors
+  r2 s3api copy-object --bucket "${STATE_BUCKET}" --key state/datasets.prev.tar.zst --copy-source "${STATE_BUCKET}/${STATE_KEY}" >/dev/null
 fi
 r2 s3 cp "$tmp/datasets.tar.zst" "s3://${STATE_BUCKET}/${STATE_KEY}" --only-show-errors
 echo "state uploaded"
