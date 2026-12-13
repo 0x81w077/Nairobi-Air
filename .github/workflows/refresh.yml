@@ -1,0 +1,58 @@
+name: Refresh data
+
+on:
+  workflow_dispatch:
+  # Enable after the first manual run matches your local output:
+  # schedule:
+  #   - cron: "17 * * * *"
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AIRQO_TOKEN: ${{ secrets.AIRQO_TOKEN }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ci/requirements-ci.txt
+
+      - name: Install
+        run: |
+          sudo apt-get install -y zstd >/dev/null
+          pip install -r ci/requirements-ci.txt
+
+      - name: Restore state
+        run: bash ci/state_pull.sh
+
+      - name: Refresh (download, clean, export)
+        run: python refresh_all.py --root DataSets --out public/api/v1
+
+      - name: Extras (places, wards, county)
+        run: >
+          python export_extras.py --api public/api/v1 --places
+          --wards DataSets/boundaries/nairobi_wards.geojson --ward-name-field NAME
+          --county DataSets/boundaries/nairobi_county.geojson
+
+      - name: Validate
+        run: python ci/validate_json.py public/api/v1
+
+      - name: Publish data
+        run: bash ci/upload_data.sh public/api/v1
+
+      - name: Save state
+        run: bash ci/state_push.sh

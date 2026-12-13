@@ -1,0 +1,22 @@
+name: Keep alive
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 1 * *"
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Empty commit on a side branch
+        run: |
+          git config user.name "naiair-bot"
+          git config user.email "naiair-bot@users.noreply.github.com"
+          git checkout -B keepalive
+          git commit --allow-empty -m "keepalive $(date -u +%F)"
+          git push -f origin keepalive

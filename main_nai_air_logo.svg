@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 180" width="100%" height="100%">
+  <defs>
+    <!-- Define standard brand styling -->
+    <style>
+      .wind-icon {
+        fill: none;
+        stroke: #FF5A00; /* Cohesive Brand Orange */
+        stroke-width: 9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .brand-text {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        font-weight: 700;
+        font-size: 82px;
+        letter-spacing: -2px;
+        fill: #111111; /* Dense Black */
+      }
+    </style>
+  </defs>
+
+  <!-- Clean white background canvas -->
+  <rect width="100%" height="100%" fill="#FFFFFF" />
+
+  <g id="logo-container" transform="translate(45, 10)">
+    <!-- Aerodynamic Wind Icon (Solid, Seamlessly Connected Orange) -->
+    <g id="wind-artwork">
+      <!-- Upper sweeping and curling breeze line -->
+      <path class="wind-icon" d="M 45 76 L 100 76 A 18 18 0 0 0 118 58 A 18 18 0 0 0 100 40 A 18 18 0 0 0 82 58" />
+      
+      <!-- Middle continuous & loop-back gust line -->
+      <path class="wind-icon" d="M 18 98 L 140 98 A 20 20 0 0 0 160 78 A 20 20 0 0 0 140 58" />
+      
+      <!-- Lower sweeping and curling breeze line -->
+      <path class="wind-icon" d="M 45 120 L 115 120 A 18 18 0 0 1 133 138 A 18 18 0 0 1 115 156 A 18 18 0 0 1 97 138" />
+    </g>
+
+    <!-- Seamless, compact brand wordmark -->
+    <text id="brand-wordmark" x="182" y="128" class="brand-text">naiair</text>
+  </g>
+</svg>

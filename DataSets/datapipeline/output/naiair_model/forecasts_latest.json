@@ -1,0 +1,1091 @@
+{
+  "generated_at": "2026-11-13T07:52:54.337475+00:00",
+  "note": "forecast for 24 h after origin_time; research forecast, not an official index",
+  "stations": [
+    {
+      "station_id": "airqo-g5146",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 87.0,
+        "category": "Moderate",
+        "pm25": 80.08,
+        "pm10": 110.25
+      },
+      "forecast": {
+        "aqi": 87.0,
+        "category": "Moderate",
+        "pm25": 28.4,
+        "pm10": 37.6
+      },
+      "method_used": "Persistence",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Mamlaka Road",
+      "lat": -1.2837647333333333,
+      "lon": 36.81066500000001,
+      "reliability": "Not better than a guess",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo-g5149",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 82.0,
+        "category": "Moderate",
+        "pm25": 16.96,
+        "pm10": 34.6
+      },
+      "forecast": {
+        "aqi": 74.6,
+        "category": "Moderate",
+        "pm25": 21.1,
+        "pm10": 27.5
+      },
+      "method_used": "Ridge",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "UoN parklands Campus",
+      "lat": -1.268878,
+      "lon": 36.819134,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo-g5148",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 88.0,
+        "category": "Moderate",
+        "pm25": 46.81,
+        "pm10": 65.42
+      },
+      "forecast": {
+        "aqi": 88.4,
+        "category": "Moderate",
+        "pm25": 29.5,
+        "pm10": 40.7
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Forecast >= threshold",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "NCC Embakasi",
+      "lat": -1.307293,
+      "lon": 36.914291,
+      "reliability": "Use with care",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5207",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 77.0,
+        "category": "Moderate",
+        "pm25": 19.52,
+        "pm10": 33.56
+      },
+      "forecast": {
+        "aqi": 74.0,
+        "category": "Moderate",
+        "pm25": 21.4,
+        "pm10": 28.4
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Umoja Nairobi, Kenya",
+      "lat": -1.2845336394588065,
+      "lon": 36.89000349311147,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo-g5145",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 81.0,
+        "category": "Moderate",
+        "pm25": 15.86,
+        "pm10": 15.3
+      },
+      "forecast": {
+        "aqi": 76.5,
+        "category": "Moderate",
+        "pm25": 23.0,
+        "pm10": 31.7
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Baba Dogo",
+      "lat": -1.243619,
+      "lon": 36.886658,
+      "reliability": "Use with care",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5306",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 69.0,
+        "category": "Moderate",
+        "pm25": 40.65,
+        "pm10": 51.81
+      },
+      "forecast": {
+        "aqi": 63.6,
+        "category": "Moderate",
+        "pm25": 16.1,
+        "pm10": 17.6
+      },
+      "method_used": "Ridge",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Mbotela Jogoo RD, Nairobi",
+      "lat": -1.3033981153295733,
+      "lon": 36.85939299787696,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5300",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 82.0,
+        "category": "Moderate",
+        "pm25": 18.25,
+        "pm10": 32.65
+      },
+      "forecast": {
+        "aqi": 74.4,
+        "category": "Moderate",
+        "pm25": 22.0,
+        "pm10": 26.1
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Forecast >= threshold",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Athi, Nairobi",
+      "lat": -1.2629556662981347,
+      "lon": 37.09115751104815,
+      "reliability": "Use with care",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5301",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 62.0,
+        "category": "Moderate",
+        "pm25": 9.66,
+        "pm10": 6.54
+      },
+      "forecast": {
+        "aqi": 62.6,
+        "category": "Moderate",
+        "pm25": 15.4,
+        "pm10": 17.3
+      },
+      "method_used": "Ridge",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Woodley Kibera",
+      "lat": -1.30321,
+      "lon": 36.77775,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5399",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 86.0,
+        "category": "Moderate",
+        "pm25": 59.94,
+        "pm10": 79.22
+      },
+      "forecast": {
+        "aqi": 82.3,
+        "category": "Moderate",
+        "pm25": 25.8,
+        "pm10": 35.2
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Uhuru Estate Buruburu",
+      "lat": -1.2851960308837662,
+      "lon": 36.86753369492803,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5278",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 72.0,
+        "category": "Moderate",
+        "pm25": 20.08,
+        "pm10": 34.9
+      },
+      "forecast": {
+        "aqi": 70.8,
+        "category": "Moderate",
+        "pm25": 19.6,
+        "pm10": 24.1
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Buruburu, Makadara, Nairobi, kenya",
+      "lat": -1.2833654898448668,
+      "lon": 36.885239437428446,
+      "reliability": "Use with care",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5410",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 85.0,
+        "category": "Moderate",
+        "pm25": 11.54,
+        "pm10": 11.27
+      },
+      "forecast": {
+        "aqi": 73.6,
+        "category": "Moderate",
+        "pm25": 21.2,
+        "pm10": 28.5
+      },
+      "method_used": "Ridge",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Birongo Square Nairobi West",
+      "lat": -1.3042758673673431,
+      "lon": 36.82116300764013,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5382",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 85.0,
+        "category": "Moderate",
+        "pm25": 22.84,
+        "pm10": 38.97
+      },
+      "forecast": {
+        "aqi": 78.3,
+        "category": "Moderate",
+        "pm25": 23.6,
+        "pm10": 29.4
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Kabete Vetlab",
+      "lat": -1.2679538767555123,
+      "lon": 36.72147760952905,
+      "reliability": "Use with care",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5334",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 69.0,
+        "category": "Moderate",
+        "pm25": 25.88,
+        "pm10": 48.52
+      },
+      "forecast": {
+        "aqi": 67.9,
+        "category": "Moderate",
+        "pm25": 18.1,
+        "pm10": 23.6
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Forecast >= threshold",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Kangundo Road",
+      "lat": -1.2742111176470587,
+      "lon": 36.899072,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5394",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 83.0,
+        "category": "Moderate",
+        "pm25": 36.81,
+        "pm10": 58.72
+      },
+      "forecast": {
+        "aqi": 83.0,
+        "category": "Moderate",
+        "pm25": 26.4,
+        "pm10": 36.2
+      },
+      "method_used": "Persistence",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Ushirika Dandora V",
+      "lat": -1.2439841592436072,
+      "lon": 36.90857758377062,
+      "reliability": "Not better than a guess",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5413",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 74.0,
+        "category": "Moderate",
+        "pm25": 40.64,
+        "pm10": 48.9
+      },
+      "forecast": {
+        "aqi": 74.4,
+        "category": "Moderate",
+        "pm25": 21.7,
+        "pm10": 26.0
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Forecast >= threshold",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Manyatta Ruai",
+      "lat": -1.2842247639679285,
+      "lon": 37.02409498648996,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5414",
+      "status": "ok",
+      "origin_time": "2026-10-29T21:00:00+00:00",
+      "target_time": "2026-10-30T21:00:00+00:00",
+      "now": {
+        "aqi": 75.0,
+        "category": "Moderate",
+        "pm25": 10.74,
+        "pm10": 1.8
+      },
+      "forecast": {
+        "aqi": 69.9,
+        "category": "Moderate",
+        "pm25": 19.1,
+        "pm10": 23.1
+      },
+      "method_used": "Ridge",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Dennis Pritt Rd",
+      "lat": -1.2789626704707489,
+      "lon": 36.795293910450674,
+      "reliability": "Reliable",
+      "data_age_hours": 98.0
+    },
+    {
+      "station_id": "airqo_g5380",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 71.0,
+        "category": "Moderate",
+        "pm25": 16.32,
+        "pm10": 23.12
+      },
+      "forecast": {
+        "aqi": 71.0,
+        "category": "Moderate",
+        "pm25": 20.1,
+        "pm10": 27.0
+      },
+      "method_used": "Persistence",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Visa Oshwal Parklands",
+      "lat": -1.2569321172119583,
+      "lon": 36.81022218176247,
+      "reliability": "Not better than a guess",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5403",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 87.0,
+        "category": "Moderate",
+        "pm25": 22.39,
+        "pm10": 38.52
+      },
+      "forecast": {
+        "aqi": 83.0,
+        "category": "Moderate",
+        "pm25": 26.2,
+        "pm10": 36.5
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Njiru",
+      "lat": -1.2457814622561032,
+      "lon": 36.936576571559485,
+      "reliability": "Use with care",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5395",
+      "status": "ok",
+      "origin_time": "2026-11-02T12:00:00+00:00",
+      "target_time": "2026-11-03T12:00:00+00:00",
+      "now": {
+        "aqi": 74.0,
+        "category": "Moderate",
+        "pm25": 14.68,
+        "pm10": 16.73
+      },
+      "forecast": {
+        "aqi": 70.5,
+        "category": "Moderate",
+        "pm25": 19.7,
+        "pm10": 26.3
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Classifier",
+        "fires": false,
+        "probability": 0.0047419457918898835
+      },
+      "site_name": "Chokaa",
+      "lat": -1.2549761296045856,
+      "lon": 36.95229609663014,
+      "reliability": "Reliable",
+      "data_age_hours": 11.0
+    },
+    {
+      "station_id": "airqo_g5412",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 73.0,
+        "category": "Moderate",
+        "pm25": 19.29,
+        "pm10": 34.34
+      },
+      "forecast": {
+        "aqi": 71.8,
+        "category": "Moderate",
+        "pm25": 20.4,
+        "pm10": 28.1
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Drumvale Drive Kamulu",
+      "lat": -1.2930498458078974,
+      "lon": 37.04164410105868,
+      "reliability": "Use with care",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5419",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 69.0,
+        "category": "Moderate",
+        "pm25": 22.77,
+        "pm10": 37.8
+      },
+      "forecast": {
+        "aqi": 69.1,
+        "category": "Moderate",
+        "pm25": 18.6,
+        "pm10": 23.7
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Kayole 1",
+      "lat": -1.2629607589445364,
+      "lon": 36.92412465275872,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5385",
+      "status": "ok",
+      "origin_time": "2026-11-01T05:00:00+00:00",
+      "target_time": "2026-11-02T05:00:00+00:00",
+      "now": {
+        "aqi": 59.0,
+        "category": "Moderate",
+        "pm25": 16.36,
+        "pm10": 19.12
+      },
+      "forecast": {
+        "aqi": 59.0,
+        "category": "Moderate",
+        "pm25": 13.5,
+        "pm10": 22.4
+      },
+      "method_used": "Persistence",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Ruaka Road Runda",
+      "lat": -1.2179825520190413,
+      "lon": 36.82132632050631,
+      "reliability": "Not better than a guess",
+      "data_age_hours": 42.0
+    },
+    {
+      "station_id": "airqo_g5391",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 70.0,
+        "category": "Moderate",
+        "pm25": 19.52,
+        "pm10": 33.56
+      },
+      "forecast": {
+        "aqi": 68.1,
+        "category": "Moderate",
+        "pm25": 18.4,
+        "pm10": 25.9
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Kimathi Makadara",
+      "lat": -1.2882163052375486,
+      "lon": 36.86745749922032,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5405",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 85.0,
+        "category": "Moderate",
+        "pm25": 13.99,
+        "pm10": 10.74
+      },
+      "forecast": {
+        "aqi": 83.5,
+        "category": "Moderate",
+        "pm25": 26.2,
+        "pm10": 34.3
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Thawabu",
+      "lat": -1.27946799866593,
+      "lon": 36.920613517798834,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5417",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 83.0,
+        "category": "Moderate",
+        "pm25": 8.86,
+        "pm10": 11.8
+      },
+      "forecast": {
+        "aqi": 78.1,
+        "category": "Moderate",
+        "pm25": 23.5,
+        "pm10": 33.6
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Mowlem",
+      "lat": -1.2710045412640465,
+      "lon": 36.89733154420061,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5381",
+      "status": "ok",
+      "origin_time": "2026-11-02T22:00:00+00:00",
+      "target_time": "2026-11-03T22:00:00+00:00",
+      "now": {
+        "aqi": 69.0,
+        "category": "Moderate",
+        "pm25": 23.23,
+        "pm10": 38.89
+      },
+      "forecast": {
+        "aqi": 69.0,
+        "category": "Moderate",
+        "pm25": 19.0,
+        "pm10": 24.5
+      },
+      "method_used": "Persistence",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Karura Forest",
+      "lat": -1.2481371707183198,
+      "lon": 36.84518774348813,
+      "reliability": "Not better than a guess",
+      "data_age_hours": 1.0
+    },
+    {
+      "station_id": "airqo_g5329",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 78.0,
+        "category": "Moderate",
+        "pm25": 30.92,
+        "pm10": 45.12
+      },
+      "forecast": {
+        "aqi": 79.1,
+        "category": "Moderate",
+        "pm25": 24.3,
+        "pm10": 33.4
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Fire Station, Nairobi",
+      "lat": -1.2813724,
+      "lon": 36.82322925,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5291",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 74.0,
+        "category": "Moderate",
+        "pm25": 12.79,
+        "pm10": 1.52
+      },
+      "forecast": {
+        "aqi": 74.0,
+        "category": "Moderate",
+        "pm25": 21.3,
+        "pm10": 28.6
+      },
+      "method_used": "Persistence",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Popo Road, Nairobi",
+      "lat": -1.3227414460243954,
+      "lon": 36.84119078610918,
+      "reliability": "Not better than a guess",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5302",
+      "status": "ok",
+      "origin_time": "2026-10-02T10:00:00+00:00",
+      "target_time": "2026-10-03T10:00:00+00:00",
+      "now": {
+        "aqi": 120.0,
+        "category": "Unhealthy for Sensitive Groups",
+        "pm25": 16.83,
+        "pm10": 22.3
+      },
+      "forecast": {
+        "aqi": 101.5,
+        "category": "Unhealthy for Sensitive Groups",
+        "pm25": 34.7,
+        "pm10": 26.8
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Kawangware",
+      "lat": -1.293673153308629,
+      "lon": 36.74858036508263,
+      "reliability": "Reliable",
+      "data_age_hours": 757.0
+    },
+    {
+      "station_id": "airqo_g5404",
+      "status": "ok",
+      "origin_time": "2026-11-02T22:00:00+00:00",
+      "target_time": "2026-11-03T22:00:00+00:00",
+      "now": {
+        "aqi": 84.0,
+        "category": "Moderate",
+        "pm25": 14.71,
+        "pm10": 17.58
+      },
+      "forecast": {
+        "aqi": 79.5,
+        "category": "Moderate",
+        "pm25": 24.4,
+        "pm10": 33.1
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Kibra",
+      "lat": -1.3115569713150843,
+      "lon": 36.77915509668673,
+      "reliability": "Use with care",
+      "data_age_hours": 1.0
+    },
+    {
+      "station_id": "airqo_g5418",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 77.0,
+        "category": "Moderate",
+        "pm25": 8.56,
+        "pm10": 11.75
+      },
+      "forecast": {
+        "aqi": 71.0,
+        "category": "Moderate",
+        "pm25": 19.8,
+        "pm10": 26.0
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Karen",
+      "lat": -1.323925355309696,
+      "lon": 36.715995201186985,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5423",
+      "status": "ok",
+      "origin_time": "2026-11-02T22:00:00+00:00",
+      "target_time": "2026-11-03T22:00:00+00:00",
+      "now": {
+        "aqi": 85.0,
+        "category": "Moderate",
+        "pm25": 17.42,
+        "pm10": 30.25
+      },
+      "forecast": {
+        "aqi": 79.2,
+        "category": "Moderate",
+        "pm25": 23.9,
+        "pm10": 31.6
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Makadara",
+      "lat": -1.298235924848849,
+      "lon": 36.87680788200467,
+      "reliability": "Reliable",
+      "data_age_hours": 1.0
+    },
+    {
+      "station_id": "airqo_g5416",
+      "status": "ok",
+      "origin_time": "2026-10-31T09:00:00+00:00",
+      "target_time": "2026-11-01T09:00:00+00:00",
+      "now": {
+        "aqi": 61.0,
+        "category": "Moderate",
+        "pm25": null,
+        "pm10": null
+      },
+      "forecast": {
+        "aqi": 57.0,
+        "category": "Moderate",
+        "pm25": 12.4,
+        "pm10": 14.2
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": false,
+        "rule": null,
+        "fires": null,
+        "probability": null
+      },
+      "site_name": "Mukuru HC",
+      "lat": -1.3318559872573688,
+      "lon": 36.786539027393815,
+      "reliability": "Use with care",
+      "data_age_hours": 62.0
+    },
+    {
+      "station_id": "airqo_g5387",
+      "status": "ok",
+      "origin_time": "2026-11-02T23:00:00+00:00",
+      "target_time": "2026-11-03T23:00:00+00:00",
+      "now": {
+        "aqi": 66.0,
+        "category": "Moderate",
+        "pm25": 15.72,
+        "pm10": 24.67
+      },
+      "forecast": {
+        "aqi": 63.8,
+        "category": "Moderate",
+        "pm25": 15.9,
+        "pm10": 22.3
+      },
+      "method_used": "Blend",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Lower Kabete",
+      "lat": -1.2380065611911386,
+      "lon": 36.74280614781616,
+      "reliability": "Reliable",
+      "data_age_hours": 0.0
+    },
+    {
+      "station_id": "airqo_g5411",
+      "status": "ok",
+      "origin_time": "2026-11-02T22:00:00+00:00",
+      "target_time": "2026-11-03T22:00:00+00:00",
+      "now": {
+        "aqi": 79.0,
+        "category": "Moderate",
+        "pm25": 20.05,
+        "pm10": 36.15
+      },
+      "forecast": {
+        "aqi": 79.0,
+        "category": "Moderate",
+        "pm25": 24.3,
+        "pm10": 36.9
+      },
+      "method_used": "Persistence",
+      "degraded_inputs": [],
+      "alert": {
+        "enabled": true,
+        "rule": "Persistence rule",
+        "fires": false,
+        "probability": null
+      },
+      "site_name": "Langata",
+      "lat": -1.312971614317538,
+      "lon": 36.8144249491904,
+      "reliability": "Not better than a guess",
+      "data_age_hours": 1.0
+    }
+  ]
+}
