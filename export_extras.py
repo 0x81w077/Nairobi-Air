@@ -115,7 +115,7 @@ def export_places(api, mask=None):
   nwr["amenity"~"^(school|kindergarten)$"]["name"]{box};
 );
 out center tags;"""
-    data = overpass(q)
+    cache = Path("DataSets/static/overpass_places.json"); data = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else overpass(q); cache.parent.mkdir(parents=True, exist_ok=True); cache.write_text(json.dumps(data), encoding="utf-8")
     out, seen = [], set()
     for el in data.get("elements", []):
         t = el.get("tags", {}); la = el.get("lat") or el.get("center", {}).get("lat"); lo = el.get("lon") or el.get("center", {}).get("lon")
