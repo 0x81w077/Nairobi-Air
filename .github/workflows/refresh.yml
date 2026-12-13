@@ -3,8 +3,8 @@ name: Refresh data
 on:
   workflow_dispatch:
   # Enable after the first manual run matches your local output:
-  # schedule:
-  #   - cron: "17 * * * *"
+  schedule:
+    - cron: "17 * * * *"
 
 concurrency:
   group: refresh-data
