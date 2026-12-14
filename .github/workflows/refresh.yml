@@ -48,6 +48,9 @@ jobs:
           --wards DataSets/boundaries/nairobi_wards.geojson --ward-name-field NAME
           --county DataSets/boundaries/nairobi_county.geojson
 
+      - name: Static files
+        run: cp DataSets/static/model_evaluation.json public/api/v1/
+
       - name: Validate
         run: python ci/validate_json.py public/api/v1
 
