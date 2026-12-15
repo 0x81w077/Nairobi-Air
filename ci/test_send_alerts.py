@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.error import HTTPError
 
 from ci import send_alerts
 
@@ -27,6 +28,53 @@ class SendErrorSummaryTests(unittest.TestCase):
             "403:validation_error": 1,
             "network:TimeoutError": 2,
         }), "403:validation_error x1,network:TimeoutError x2")
+
+
+class StageErrorReportingTests(unittest.TestCase):
+    def test_reports_auth_and_saved_place_exceptions_without_sensitive_details(self):
+        class FailingAPI:
+            def alert_preferences(self):
+                return [
+                    {"user_id": "user-one"},
+                    {"user_id": "user-two", "unsubscribe_token": "opaque-token"},
+                ]
+
+            def user(self, user_id):
+                if user_id == "user-one":
+                    raise ValueError("private error detail")
+                return {"email": "person@example.invalid", "email_confirmed_at": "now"}
+
+            def saved_places(self, user_id):
+                error = HTTPError("https://example.invalid", 503, "private response", None, None)
+                error.close()
+                raise error
+
+        class NoopMailer:
+            pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data_dir = root / "public/api/v1"
+            data_dir.mkdir(parents=True)
+            (data_dir / "stations.json").write_text(json.dumps({"stations": []}), encoding="utf-8")
+            (data_dir / "stats.json").write_text(
+                json.dumps({"generated_at": "2026-01-01T07:00:00Z"}), encoding="utf-8")
+            env = {"SUPABASE_URL": "https://example.invalid", "SUPABASE_SERVICE_ROLE_KEY": "secret",
+                   "RESEND_API_KEY": "secret", "ALERTS_FROM": "sender@example.invalid",
+                   "ALERTS_DRY_RUN": "true"}
+            output = io.StringIO()
+            result = send_alerts.main(env=env, root=root,
+                                      now=datetime(2026, 1, 1, 8, tzinfo=timezone.utc),
+                                      api=FailingAPI(), mailer=NoopMailer(), out=output)
+
+        self.assertEqual(result, 0)
+        self.assertIn("run_error stage=fetch_auth_user error=ValueError status=none", output.getvalue())
+        self.assertIn("run_error stage=fetch_saved_places error=HTTPError status=503", output.getvalue())
+        self.assertIn("run_errors_by_stage=fetch_saved_places:1,fetch_auth_user:1", output.getvalue())
+        self.assertNotIn("private", output.getvalue())
+        self.assertNotIn("person@example.invalid", output.getvalue())
+        for secret in ("secret", "opaque-token", "user-one", "user-two"):
+            self.assertNotIn(secret, output.getvalue())
 
 
 class TestModeTests(unittest.TestCase):

@@ -141,6 +141,31 @@ def _format_send_error_codes(codes: dict[str, int]) -> str:
     return ",".join(f"{code} x{count}" for code, count in sorted(codes.items())) or "none"
 
 
+_STAGE_FAILED = object()
+
+
+def _run_stage(stage: str, action: Any, errors: Counter[str], out: Any) -> Any:
+    try:
+        return action()
+    except Exception as error:
+        errors[stage] += 1
+        status = getattr(error, "code", None)
+        cause = error.__cause__
+        while status is None and cause is not None:
+            status = getattr(cause, "code", None)
+            cause = cause.__cause__
+        if not isinstance(status, int):
+            status = "none"
+        print(f"run_error stage={stage} error={type(error).__name__} status={status}", file=out)
+        return _STAGE_FAILED
+
+
+def _format_stage_errors(errors: Counter[str]) -> str:
+    order = ("load_stats", "fetch_alert_prefs", "fetch_saved_places", "fetch_auth_user",
+             "estimate", "build_email", "send_email", "write_alert_log")
+    return ",".join(f"{stage}:{errors[stage]}" for stage in order if errors[stage]) or "none"
+
+
 def is_quiet_hours(now: datetime) -> bool:
     local = now.astimezone(NAIROBI)
     return not (6 <= local.hour < 21)
@@ -346,17 +371,29 @@ def _allowlist(env: dict[str, str]) -> set[str] | None:
     return {address.strip().casefold() for address in raw.split(",") if address.strip()}
 
 
+def _build_email_for_item(item: dict[str, Any], env: dict[str, str]) -> tuple[str, tuple[str, str]]:
+    unsubscribe_url = build_unsubscribe_url(env["SUPABASE_URL"], item["token"])
+    bodies = render_email(item["alerts"], env["APP_URL"], unsubscribe_url)
+    return unsubscribe_url, bodies
+
+
 def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
-         mailer: ResendAPI) -> tuple[dict[str, int], list[str]]:
-    stations, stats = _read_inputs(root)
+         mailer: ResendAPI, out: Any) -> tuple[dict[str, Any], list[str], Counter[str]]:
+    stage_errors: Counter[str] = Counter()
+    inputs = _run_stage("load_stats", lambda: _read_inputs(root), stage_errors, out)
+    if inputs is _STAGE_FAILED:
+        return {"stage_failure": True}, [], stage_errors
+    stations, stats = inputs
     if data_is_stale(stats.get("generated_at"), now):
-        return {"stale": 1}, []
+        return {"stale": 1}, [], stage_errors
     allowlist = _allowlist(env)
     test_quiet_hours_override = bool(env.get("ALERTS_TEST_MIN_AQI")) and bool(allowlist)
     if is_quiet_hours(now) and not test_quiet_hours_override:
-        return {"quiet_hours": 1}, []
+        return {"quiet_hours": 1}, [], stage_errors
     local_date = now.astimezone(NAIROBI).date()
-    preferences = api.alert_preferences()
+    preferences = _run_stage("fetch_alert_prefs", api.alert_preferences, stage_errors, out)
+    if preferences is _STAGE_FAILED:
+        preferences = []
     counts: dict[str, Any] = {"preferences": len(preferences), "places": 0, "alerts": 0, "unconfirmed": 0,
               "missing_email": 0, "missing_token": 0, "duplicates": 0, "capped": 0,
               "sent": 0, "accepted_alerts": 0, "send_errors": 0, "send_error_codes": Counter(), "log_errors": 0,
@@ -367,7 +404,9 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
         user_id = str(preference.get("user_id") or "")
         if not user_id:
             continue
-        user = api.user(user_id)
+        user = _run_stage("fetch_auth_user", lambda: api.user(user_id), stage_errors, out)
+        if user is _STAGE_FAILED:
+            continue
         email = str(user.get("email") or "").strip()
         if not email:
             counts["missing_email"] += 1
@@ -381,9 +420,13 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
         if not token:
             counts["missing_token"] += 1
             continue
-        places = api.saved_places(user_id)
+        places = _run_stage("fetch_saved_places", lambda: api.saved_places(user_id), stage_errors, out)
+        if places is _STAGE_FAILED:
+            continue
         counts["places"] += len(places)
-        existing = api.alert_log(user_id, local_date)
+        existing = _run_stage("fetch_saved_places", lambda: api.alert_log(user_id, local_date), stage_errors, out)
+        if existing is _STAGE_FAILED:
+            continue
         normal_threshold = threshold_value(preference.get("threshold"))
         if normal_threshold is not None:
             for category, value in THRESHOLDS.items():
@@ -396,8 +439,13 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
             continue
         alerts = []
         for place in places:
-            current = current_estimate(place, stations)
-            forecast = tomorrow_estimate(place, stations)
+            def estimate_place() -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+                return current_estimate(place, stations), tomorrow_estimate(place, stations)
+
+            estimates = _run_stage("estimate", estimate_place, stage_errors, out)
+            if estimates is _STAGE_FAILED:
+                continue
+            current, forecast = estimates
             if current is not None or forecast is not None:
                 counts["places_with_estimate"] += 1
             if current is not None:
@@ -433,12 +481,22 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
         queue = queue[:MAX_EMAILS_PER_RUN]
     dry_run = env.get("ALERTS_DRY_RUN", "true").strip().lower() != "false"
     if dry_run:
-        return counts, [item["user_id"] for item in queue]
+        counts["run_errors_by_stage"] = _format_stage_errors(stage_errors)
+        return counts, [item["user_id"] for item in queue], stage_errors
     for item in queue:
-        unsubscribe_url = build_unsubscribe_url(env["SUPABASE_URL"], item["token"])
-        text_body, html_body = render_email(item["alerts"], env["APP_URL"], unsubscribe_url)
-        if not mailer.send(env["ALERTS_FROM"], item["email"], "Nairobi air quality alert",
-                           text_body, html_body, unsubscribe_url):
+        email_content = _run_stage(
+            "build_email",
+            lambda: _build_email_for_item(item, env),
+            stage_errors, out)
+        if email_content is _STAGE_FAILED:
+            continue
+        unsubscribe_url, (text_body, html_body) = email_content
+        sent = _run_stage("send_email", lambda: mailer.send(
+            env["ALERTS_FROM"], item["email"], "Nairobi air quality alert",
+            text_body, html_body, unsubscribe_url), stage_errors, out)
+        if sent is _STAGE_FAILED:
+            continue
+        if not sent:
             counts["send_errors"] += 1
             code = getattr(mailer, "last_error_code", None) or "network:UnknownError"
             counts["send_error_codes"][code] += 1
@@ -448,11 +506,12 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
         log_rows = [{"user_id": item["user_id"], "place_key": alert["place_key"],
                      "kind": alert["kind"], "local_date": local_date.isoformat()}
                     for alert in item["alerts"]]
-        try:
-            api.insert_alert_log(log_rows)
-        except ApiError:
+        log_result = _run_stage("write_alert_log", lambda: api.insert_alert_log(log_rows),
+                                stage_errors, out)
+        if log_result is _STAGE_FAILED:
             counts["log_errors"] += 1
-    return counts, []
+    counts["run_errors_by_stage"] = _format_stage_errors(stage_errors)
+    return counts, [], stage_errors
 
 
 def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | None = None,
@@ -466,20 +525,17 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
     env.setdefault("APP_URL", "https://nairobiair.open-nai-air.workers.dev")
     now = now or datetime.now(timezone.utc)
     try:
-        stats_path = root / "public/api/v1/stats.json"
-        stats = json.loads(stats_path.read_text(encoding="utf-8"))
-        generated_at = stats.get("generated_at") if isinstance(stats, dict) else None
-        if data_is_stale(generated_at, now):
-            print("stale data, skipping", file=out)
-            return 0
         test_quiet_hours_override = (is_quiet_hours(now)
                                      and bool(env.get("ALERTS_TEST_MIN_AQI"))
                                      and bool(_allowlist(env)))
-        if test_quiet_hours_override:
-            print("test mode: quiet hours ignored", file=out)
         api = api or SupabaseAPI(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
         mailer = mailer or ResendAPI(env["RESEND_API_KEY"])
-        counts, dry_run_ids = _run(env, root, now, api, mailer)
+        counts, dry_run_ids, stage_errors = _run(env, root, now, api, mailer, out)
+        if counts.get("stage_failure"):
+            print(f"alerts: run_errors_by_stage={_format_stage_errors(stage_errors)}", file=out)
+            return 0
+        if test_quiet_hours_override and not counts.get("stale"):
+            print("test mode: quiet hours ignored", file=out)
         if counts.get("stale"):
             print("stale data, skipping", file=out)
             return 0
@@ -492,7 +548,7 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
                   "unconfirmed={unconfirmed} missing_email={missing_email} missing_token={missing_token} "
                   "duplicates={duplicates} capped={capped} candidate_users={users}".format(
                       **counts, users=len(dry_run_ids))
-                  + " " + metrics, file=out)
+                  + " " + metrics + " run_errors_by_stage=" + counts["run_errors_by_stage"], file=out)
             return 0
         code_summary = _format_send_error_codes(counts["send_error_codes"])
         if counts["send_errors"]:
@@ -504,11 +560,16 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
               "accepted_alerts={accepted_alerts} send_errors={send_errors} log_errors={log_errors} "
               "send_error_codes={send_error_codes} "
               "unconfirmed={unconfirmed} missing_email={missing_email} missing_token={missing_token} "
-              "duplicates={duplicates} capped={capped}".format(**counts, send_error_codes=code_summary) + " " + metrics, file=out)
-        return 1 if counts["log_errors"] else 0
-    except Exception:
-        print("alerts: run_errors=1", file=out)
-        return 1
+              "duplicates={duplicates} capped={capped}".format(**counts, send_error_codes=code_summary)
+              + " " + metrics + " run_errors_by_stage=" + counts["run_errors_by_stage"], file=out)
+        return 0
+    except Exception as error:
+        status = getattr(error, "code", None)
+        if not isinstance(status, int):
+            status = "none"
+        print(f"run_error stage=load_stats error={type(error).__name__} status={status}", file=out)
+        print("alerts: run_errors_by_stage=load_stats:1", file=out)
+        return 0
 
 
 if __name__ == "__main__":
