@@ -6,6 +6,7 @@ import html
 import json
 import math
 import os
+import re
 from collections import Counter
 from email.utils import parseaddr
 import sys
@@ -25,6 +26,7 @@ MAX_RADIUS_KM = 6.0
 MAX_EMAILS_PER_RUN = 100
 THRESHOLDS = {"usg": 101, "unhealthy": 151, "very_unhealthy": 201}
 REQUIRED_ENV = ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RESEND_API_KEY", "ALERTS_FROM")
+ALERTS_USER_AGENT = "NaiAir-Alerts/1.0 (+https://naiair.co.ke)"
 
 
 class ApiError(Exception):
@@ -268,7 +270,8 @@ def alerts_for_place(place: dict[str, Any], stations: Iterable[dict[str, Any]], 
 
 
 def build_supabase_headers(service_key: str) -> dict[str, str]:
-    headers = {"apikey": service_key, "Accept": "application/json"}
+    headers = {"apikey": service_key, "Accept": "application/json",
+               "User-Agent": ALERTS_USER_AGENT}
     if not service_key.startswith("sb_secret_"):
         headers["Authorization"] = "Bearer " + service_key
     return headers
@@ -347,7 +350,9 @@ class ResendAPI:
         request = Request("https://api.resend.com/emails",
                           data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
                           headers={"Authorization": "Bearer " + self.api_key,
-                                   "Content-Type": "application/json"}, method="POST")
+                                   "Content-Type": "application/json",
+                                   "Accept": "application/json",
+                                   "User-Agent": ALERTS_USER_AGENT}, method="POST")
         try:
             with urlopen(request, timeout=self.timeout) as response:
                 success = 200 <= response.status < 300
@@ -357,23 +362,39 @@ class ResendAPI:
         except HTTPError as error:
             name = "unknown"
             message = "unknown"
+            raw_body = b""
             try:
-                payload = json.loads(error.read().decode("utf-8"))
+                raw_body = error.read()
+                payload = json.loads(raw_body.decode("utf-8"))
                 if isinstance(payload, dict):
                     if isinstance(payload.get("name"), str):
                         name = payload["name"]
                     if isinstance(payload.get("message"), str):
                         message = payload["message"]
+                else:
+                    name, message = "invalid_json_shape", ""
             except (UnicodeDecodeError, json.JSONDecodeError, OSError):
-                pass
+                if not raw_body:
+                    name, message = "empty_body", ""
+                elif raw_body.lstrip().startswith(b"<"):
+                    name, message = "html_body", ""
+                else:
+                    name, message = "non_json_body", ""
             token = parse_qs(urlsplit(unsubscribe_url).query).get("token", [""])[0]
-            sensitive_values = (self.api_key, unsubscribe_url, token,
-                                quote(token, safe="") if token else "")
+            sensitive_values = (self.api_key, unsubscribe_url)
             for sensitive_value in sensitive_values:
                 if sensitive_value:
                     name = name.replace(sensitive_value, "[redacted]")
                     message = message.replace(sensitive_value, "[redacted]")
-            self.last_error_code = f"{error.code}:{name}:{message[:120]}"
+            if token:
+                for token_value in {token, quote(token, safe="")}:
+                    token_pattern = rf"(?<!\w){re.escape(token_value)}(?!\w)"
+                    name = re.sub(token_pattern, "[redacted]", name)
+                    message = re.sub(token_pattern, "[redacted]", message)
+            headers = getattr(error, "headers", None) or getattr(error, "hdrs", None)
+            cf_ray_hint = ":cf_ray_present=true" if headers and headers.get("cf-ray") else ""
+            detail = f"{name}:{message[:120]}" if message else name
+            self.last_error_code = f"{error.code}:{detail}{cf_ray_hint}"
             return False
         except (URLError, TimeoutError, OSError) as error:
             self.last_error_code = f"network:{type(error).__name__}"

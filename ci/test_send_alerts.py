@@ -21,9 +21,35 @@ class SupabaseHeaderTests(unittest.TestCase):
         headers = send_alerts.build_supabase_headers("legacy.jwt.value")
         self.assertEqual(headers["apikey"], "legacy.jwt.value")
         self.assertEqual(headers["Authorization"], "Bearer legacy.jwt.value")
+        self.assertEqual(headers["User-Agent"], "NaiAir-Alerts/1.0 (+https://naiair.co.ke)")
+        self.assertEqual(headers["Accept"], "application/json")
 
 
 class SendErrorSummaryTests(unittest.TestCase):
+    def test_resend_request_sends_custom_user_agent_and_accept_header(self):
+        captured = {}
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        def fake_urlopen(request, timeout):
+            captured["request"] = request
+            return Response()
+
+        mailer = send_alerts.ResendAPI("re_unit-test-key")
+        with patch.object(send_alerts, "urlopen", side_effect=fake_urlopen):
+            self.assertTrue(mailer.send("alerts@example.invalid", "person@example.invalid", "subject",
+                                        "text", "html", "https://example.invalid/unsubscribe?token=t"))
+        headers = {name.lower(): value for name, value in captured["request"].header_items()}
+        self.assertEqual(headers["user-agent"], "NaiAir-Alerts/1.0 (+https://naiair.co.ke)")
+        self.assertEqual(headers["accept"], "application/json")
+
     def test_formats_status_name_and_network_codes_with_counts(self):
         self.assertEqual(send_alerts._format_send_error_codes({
             "403:validation_error": 1,
@@ -56,6 +82,17 @@ class SendErrorSummaryTests(unittest.TestCase):
         long_error.close()
         self.assertEqual(len(mailer.last_error_code.split(":", 2)[2]), 120)
 
+    def test_non_json_html_error_uses_html_body_hint_and_only_cf_ray_boolean(self):
+        error = HTTPError("https://api.resend.com/emails", 403, "Forbidden",
+                          {"cf-ray": "sensitive-ray-id"},
+                          io.BytesIO(b"<html>private response body</html>"))
+        mailer = send_alerts.ResendAPI("re_unit-test-key")
+        with patch.object(send_alerts, "urlopen", side_effect=error):
+            sent = mailer.send("alerts@example.invalid", "person@example.invalid", "subject",
+                               "text", "html", "https://example.invalid/unsubscribe?token=t")
+        error.close()
+        self.assertFalse(sent)
+        self.assertEqual(mailer.last_error_code, "403:html_body:cf_ray_present=true")
 
 class StageErrorReportingTests(unittest.TestCase):
     def test_reports_auth_and_saved_place_exceptions_without_sensitive_details(self):
