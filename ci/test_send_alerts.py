@@ -30,6 +30,32 @@ class SendErrorSummaryTests(unittest.TestCase):
             "network:TimeoutError": 2,
         }), "403:validation_error x1,network:TimeoutError x2")
 
+    def test_resend_http_error_includes_name_and_message_from_json(self):
+        response_body = json.dumps({
+            "name": "validation_error",
+            "message": "The naiair.co.ke domain is not verified.",
+        }).encode("utf-8")
+        error = HTTPError("https://api.resend.com/emails", 403, "Forbidden", None,
+                          io.BytesIO(response_body))
+        mailer = send_alerts.ResendAPI("re_unit-test-key")
+        with patch.object(send_alerts, "urlopen", side_effect=error):
+            sent = mailer.send("alerts@naiair.co.ke", "recipient@example.invalid", "subject",
+                               "text", "html", "https://example.invalid/unsubscribe?token=unit-token")
+        error.close()
+        self.assertFalse(sent)
+        self.assertEqual(mailer.last_error_code,
+                         "403:validation_error:The naiair.co.ke domain is not verified.")
+        self.assertEqual(send_alerts._format_send_error_codes({mailer.last_error_code: 1}),
+                         "403:validation_error:The naiair.co.ke domain is not verified. x1")
+        long_error = HTTPError(
+            "https://api.resend.com/emails", 403, "Forbidden", None,
+            io.BytesIO(json.dumps({"name": "validation_error", "message": "x" * 140}).encode("utf-8")))
+        with patch.object(send_alerts, "urlopen", side_effect=long_error):
+            mailer.send("alerts@naiair.co.ke", "recipient@example.invalid", "subject",
+                        "text", "html", "https://example.invalid/unsubscribe?token=unit-token")
+        long_error.close()
+        self.assertEqual(len(mailer.last_error_code.split(":", 2)[2]), 120)
+
 
 class StageErrorReportingTests(unittest.TestCase):
     def test_reports_auth_and_saved_place_exceptions_without_sensitive_details(self):
@@ -79,7 +105,7 @@ class StageErrorReportingTests(unittest.TestCase):
 
 
 class EndToEndSendSummaryTests(unittest.TestCase):
-    def _run_send_case(self, send_succeeds):
+    def _run_send_case(self, send_succeeds, api_key="re_test-resend-key"):
         allowed_email = "alerts-recipient@example.invalid"
 
         class FakeSupabaseAPI:
@@ -123,7 +149,7 @@ class EndToEndSendSummaryTests(unittest.TestCase):
             }), encoding="utf-8")
             env = {"SUPABASE_URL": "https://supabase.example.invalid",
                    "SUPABASE_SERVICE_ROLE_KEY": "test-service-key",
-                   "RESEND_API_KEY": "test-resend-key", "ALERTS_FROM": "sender@example.invalid",
+                   "RESEND_API_KEY": api_key, "ALERTS_FROM": "sender@example.invalid",
                    "ALERTS_ALLOWLIST": allowed_email, "ALERTS_TEST_MIN_AQI": "1",
                    "ALERTS_DRY_RUN": "false"}
             api, mailer, output = FakeSupabaseAPI(), FakeResendAPI(), io.StringIO()
@@ -137,16 +163,19 @@ class EndToEndSendSummaryTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertIn("alerts: preferences=1 places=1 alerts=1 sent=1 accepted_alerts=1", output)
         self.assertIn("run_errors_by_stage=none", output)
+        self.assertIn("send_from_domain=example.invalid api_key_prefix_ok=true", output)
         self.assertEqual(len(inserted_rows), 1)
-        for sensitive in ("alerts-recipient@example.invalid", "test-service-key", "test-resend-key", "test-token"):
+        for sensitive in ("alerts-recipient@example.invalid", "test-service-key", "re_test-resend-key", "test-token"):
             self.assertNotIn(sensitive, output)
 
     def test_live_summary_after_failed_send(self):
-        result, output, inserted_rows = self._run_send_case(False)
+        result, output, inserted_rows = self._run_send_case(False, "invalid-prefix-key")
         self.assertEqual(result, 0)
         self.assertIn("alerts: preferences=1 places=1 alerts=1 sent=0 accepted_alerts=0", output)
         self.assertIn("send_errors=1", output)
         self.assertIn("send_error_codes=403:validation_error x1", output)
+        self.assertIn("send_from_domain=example.invalid api_key_prefix_ok=false", output)
+        self.assertNotIn("invalid-prefix-key", output)
         self.assertEqual(inserted_rows, [])
 
     def test_unexpected_summary_error_reports_location_and_keeps_send_counts(self):

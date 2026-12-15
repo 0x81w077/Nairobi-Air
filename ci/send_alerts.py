@@ -7,13 +7,14 @@ import json
 import math
 import os
 from collections import Counter
+from email.utils import parseaddr
 import sys
 import traceback
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -355,13 +356,24 @@ class ResendAPI:
                 return success
         except HTTPError as error:
             name = "unknown"
+            message = "unknown"
             try:
                 payload = json.loads(error.read().decode("utf-8"))
-                if isinstance(payload, dict) and isinstance(payload.get("name"), str):
-                    name = payload["name"]
+                if isinstance(payload, dict):
+                    if isinstance(payload.get("name"), str):
+                        name = payload["name"]
+                    if isinstance(payload.get("message"), str):
+                        message = payload["message"]
             except (UnicodeDecodeError, json.JSONDecodeError, OSError):
                 pass
-            self.last_error_code = f"{error.code}:{name}"
+            token = parse_qs(urlsplit(unsubscribe_url).query).get("token", [""])[0]
+            sensitive_values = (self.api_key, unsubscribe_url, token,
+                                quote(token, safe="") if token else "")
+            for sensitive_value in sensitive_values:
+                if sensitive_value:
+                    name = name.replace(sensitive_value, "[redacted]")
+                    message = message.replace(sensitive_value, "[redacted]")
+            self.last_error_code = f"{error.code}:{name}:{message[:120]}"
             return False
         except (URLError, TimeoutError, OSError) as error:
             self.last_error_code = f"network:{type(error).__name__}"
@@ -594,6 +606,10 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
         if env.get("ALERTS_DRY_RUN", "true").strip().lower() != "false":
             print(_format_alert_summary(counts, True, len(dry_run_ids)), file=out)
             return 0
+        from_address = parseaddr(env.get("ALERTS_FROM", ""))[1]
+        from_domain = from_address.rsplit("@", 1)[1] if "@" in from_address else "none"
+        api_key_prefix_ok = str(env.get("RESEND_API_KEY", "").startswith("re_")).lower()
+        print(f"send_from_domain={from_domain} api_key_prefix_ok={api_key_prefix_ok}", file=out)
         if counts["send_errors"]:
             print("send_error_hints: invalid_from_address=Check the sender address and verify its domain; "
                   "testing_emails=Without a verified domain, send only to your own address; "
