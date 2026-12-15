@@ -351,10 +351,11 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
     stations, stats = _read_inputs(root)
     if data_is_stale(stats.get("generated_at"), now):
         return {"stale": 1}, []
-    if is_quiet_hours(now):
+    allowlist = _allowlist(env)
+    test_quiet_hours_override = bool(env.get("ALERTS_TEST_MIN_AQI")) and bool(allowlist)
+    if is_quiet_hours(now) and not test_quiet_hours_override:
         return {"quiet_hours": 1}, []
     local_date = now.astimezone(NAIROBI).date()
-    allowlist = _allowlist(env)
     preferences = api.alert_preferences()
     counts: dict[str, Any] = {"preferences": len(preferences), "places": 0, "alerts": 0, "unconfirmed": 0,
               "missing_email": 0, "missing_token": 0, "duplicates": 0, "capped": 0,
@@ -471,6 +472,11 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
         if data_is_stale(generated_at, now):
             print("stale data, skipping", file=out)
             return 0
+        test_quiet_hours_override = (is_quiet_hours(now)
+                                     and bool(env.get("ALERTS_TEST_MIN_AQI"))
+                                     and bool(_allowlist(env)))
+        if test_quiet_hours_override:
+            print("test mode: quiet hours ignored", file=out)
         api = api or SupabaseAPI(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
         mailer = mailer or ResendAPI(env["RESEND_API_KEY"])
         counts, dry_run_ids = _run(env, root, now, api, mailer)

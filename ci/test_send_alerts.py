@@ -30,6 +30,49 @@ class SendErrorSummaryTests(unittest.TestCase):
 
 
 class TestModeTests(unittest.TestCase):
+    def _run_quiet_hours_case(self, test_min_aqi, allowlist):
+        class EmptyAPI:
+            called = False
+
+            def alert_preferences(self):
+                self.called = True
+                return []
+
+        class NoopMailer:
+            pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data_dir = root / "public/api/v1"
+            data_dir.mkdir(parents=True)
+            (data_dir / "stations.json").write_text(json.dumps({"stations": []}), encoding="utf-8")
+            (data_dir / "stats.json").write_text(
+                json.dumps({"generated_at": "2026-01-01T01:00:00Z"}), encoding="utf-8")
+            env = {"SUPABASE_URL": "https://example.invalid", "SUPABASE_SERVICE_ROLE_KEY": "dummy",
+                   "RESEND_API_KEY": "dummy", "ALERTS_FROM": "alerts@example.invalid",
+                   "ALERTS_DRY_RUN": "true", "ALERTS_ALLOWLIST": allowlist}
+            if test_min_aqi is not None:
+                env["ALERTS_TEST_MIN_AQI"] = test_min_aqi
+            api, output = EmptyAPI(), io.StringIO()
+            result = send_alerts.main(env=env, root=root,
+                                      now=datetime(2026, 1, 1, 2, tzinfo=timezone.utc),
+                                      api=api, mailer=NoopMailer(), out=output)
+        return result, output.getvalue(), api.called
+
+    def test_allowlisted_test_mode_ignores_quiet_hours_once(self):
+        result, output, api_called = self._run_quiet_hours_case("70", "allowed@example.invalid")
+        self.assertEqual(result, 0)
+        self.assertEqual(output.count("test mode: quiet hours ignored"), 1)
+        self.assertIn("dry_run:", output)
+        self.assertTrue(api_called)
+
+    def test_quiet_hours_apply_without_test_threshold(self):
+        result, output, api_called = self._run_quiet_hours_case(None, "allowed@example.invalid")
+        self.assertEqual(result, 0)
+        self.assertNotIn("test mode: quiet hours ignored", output)
+        self.assertIn("alerts: quiet_hours=1", output)
+        self.assertFalse(api_called)
+
     def test_allowlisted_user_uses_test_threshold_and_triggers(self):
         allowlist = {"allowed@example.invalid"}
         threshold = send_alerts.effective_threshold("unhealthy", "allowed@example.invalid",
