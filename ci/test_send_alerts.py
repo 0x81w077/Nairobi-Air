@@ -8,6 +8,19 @@ from pathlib import Path
 from ci import send_alerts
 
 
+class SupabaseHeaderTests(unittest.TestCase):
+    def test_new_secret_key_uses_apikey_only(self):
+        headers = send_alerts.build_supabase_headers("sb_secret_test_value")
+        self.assertEqual(headers["apikey"], "sb_secret_test_value")
+        self.assertNotIn("Authorization", headers)
+        self.assertEqual(headers["Accept"], "application/json")
+
+    def test_legacy_service_role_key_uses_both_auth_headers(self):
+        headers = send_alerts.build_supabase_headers("legacy.jwt.value")
+        self.assertEqual(headers["apikey"], "legacy.jwt.value")
+        self.assertEqual(headers["Authorization"], "Bearer legacy.jwt.value")
+
+
 class AlertLogicTests(unittest.TestCase):
     def test_idw_power_two(self):
         place = {"lat": 0.0, "lon": 0.0}

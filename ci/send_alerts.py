@@ -171,6 +171,13 @@ def alerts_for_place(place: dict[str, Any], stations: Iterable[dict[str, Any]], 
     return results
 
 
+def build_supabase_headers(service_key: str) -> dict[str, str]:
+    headers = {"apikey": service_key, "Accept": "application/json"}
+    if not service_key.startswith("sb_secret_"):
+        headers["Authorization"] = "Bearer " + service_key
+    return headers
+
+
 class SupabaseAPI:
     def __init__(self, base_url: str, service_key: str, timeout: int = 20):
         self.base_url, self.service_key, self.timeout = base_url.rstrip("/"), service_key, timeout
@@ -180,8 +187,7 @@ class SupabaseAPI:
         url = self.base_url + path
         if query:
             url += "?" + urlencode(query)
-        headers = {"apikey": self.service_key, "Authorization": "Bearer " + self.service_key,
-                   "Accept": "application/json"}
+        headers = build_supabase_headers(self.service_key)
         body = None
         if payload is not None:
             headers["Content-Type"] = "application/json"
