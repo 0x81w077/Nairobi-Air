@@ -8,6 +8,7 @@ import math
 import os
 from collections import Counter
 import sys
+import traceback
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -125,7 +126,9 @@ def effective_threshold(threshold: Any, email: str, allowlist: set[str] | None,
 
 
 def _max_label(value: float | None) -> str:
-    return "none" if value is None else f"{value:g}"
+    if value is None:
+        return "none"
+    return f"{value:g}" if isinstance(value, (int, float)) else str(value)
 
 
 def _summary_metrics(counts: dict[str, Any]) -> str:
@@ -164,6 +167,46 @@ def _format_stage_errors(errors: Counter[str]) -> str:
     order = ("load_stats", "fetch_alert_prefs", "fetch_saved_places", "fetch_auth_user",
              "estimate", "build_email", "send_email", "write_alert_log")
     return ",".join(f"{stage}:{errors[stage]}" for stage in order if errors[stage]) or "none"
+
+
+def _format_alert_summary(counts: dict[str, Any], dry_run: bool,
+                          candidate_users: int = 0, run_errors: str | None = None) -> str:
+    cohorts = counts.get("users_by_threshold")
+    if not isinstance(cohorts, dict):
+        cohorts = {}
+    metrics = (f"places_with_estimate={counts.get('places_with_estimate', 0)} "
+               f"max_current_aqi={_max_label(counts.get('max_current_aqi'))} "
+               f"max_tomorrow_aqi={_max_label(counts.get('max_tomorrow_aqi'))} "
+               f"users_by_threshold=usg={cohorts.get('usg', 0)} "
+               f"unhealthy={cohorts.get('unhealthy', 0)} "
+               f"very_unhealthy={cohorts.get('very_unhealthy', 0)}")
+    stage_errors = str(run_errors if run_errors is not None
+                       else counts.get("run_errors_by_stage", "none"))
+    if dry_run:
+        return (f"dry_run: preferences={counts.get('preferences', 0)} places={counts.get('places', 0)} "
+                f"alerts={counts.get('alerts', 0)} unconfirmed={counts.get('unconfirmed', 0)} "
+                f"missing_email={counts.get('missing_email', 0)} missing_token={counts.get('missing_token', 0)} "
+                f"duplicates={counts.get('duplicates', 0)} capped={counts.get('capped', 0)} "
+                f"candidate_users={candidate_users} {metrics} run_errors_by_stage={stage_errors}")
+    codes = counts.get("send_error_codes", Counter())
+    code_summary = (_format_send_error_codes(codes) if isinstance(codes, dict) else str(codes))
+    return (f"alerts: preferences={counts.get('preferences', 0)} places={counts.get('places', 0)} "
+            f"alerts={counts.get('alerts', 0)} sent={counts.get('sent', 0)} "
+            f"accepted_alerts={counts.get('accepted_alerts', 0)} send_errors={counts.get('send_errors', 0)} "
+            f"log_errors={counts.get('log_errors', 0)} send_error_codes={code_summary} "
+            f"unconfirmed={counts.get('unconfirmed', 0)} missing_email={counts.get('missing_email', 0)} "
+            f"missing_token={counts.get('missing_token', 0)} duplicates={counts.get('duplicates', 0)} "
+            f"capped={counts.get('capped', 0)} {metrics} run_errors_by_stage={stage_errors}")
+
+
+def _exception_status(error: Exception) -> int | str:
+    current: BaseException | None = error
+    while current is not None:
+        status = getattr(current, "code", None)
+        if isinstance(status, int):
+            return status
+        current = current.__cause__
+    return "none"
 
 
 def is_quiet_hours(now: datetime) -> bool:
@@ -378,7 +421,8 @@ def _build_email_for_item(item: dict[str, Any], env: dict[str, str]) -> tuple[st
 
 
 def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
-         mailer: ResendAPI, out: Any) -> tuple[dict[str, Any], list[str], Counter[str]]:
+         mailer: ResendAPI, out: Any,
+         progress: dict[str, Any] | None = None) -> tuple[dict[str, Any], list[str], Counter[str]]:
     stage_errors: Counter[str] = Counter()
     inputs = _run_stage("load_stats", lambda: _read_inputs(root), stage_errors, out)
     if inputs is _STAGE_FAILED:
@@ -399,6 +443,9 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
               "sent": 0, "accepted_alerts": 0, "send_errors": 0, "send_error_codes": Counter(), "log_errors": 0,
               "places_with_estimate": 0, "max_current_aqi": None, "max_tomorrow_aqi": None,
               "users_by_threshold": {"usg": 0, "unhealthy": 0, "very_unhealthy": 0}}
+    if progress is not None:
+        progress["counts"] = counts
+        progress["stage_errors"] = stage_errors
     queue: list[dict[str, Any]] = []
     for preference in preferences:
         user_id = str(preference.get("user_id") or "")
@@ -524,13 +571,15 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
         print("test mode ignored: no allowlist", file=out)
     env.setdefault("APP_URL", "https://nairobiair.open-nai-air.workers.dev")
     now = now or datetime.now(timezone.utc)
+    progress: dict[str, Any] = {}
+    counts: dict[str, Any] | None = None
     try:
         test_quiet_hours_override = (is_quiet_hours(now)
                                      and bool(env.get("ALERTS_TEST_MIN_AQI"))
                                      and bool(_allowlist(env)))
         api = api or SupabaseAPI(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
         mailer = mailer or ResendAPI(env["RESEND_API_KEY"])
-        counts, dry_run_ids, stage_errors = _run(env, root, now, api, mailer, out)
+        counts, dry_run_ids, stage_errors = _run(env, root, now, api, mailer, out, progress)
         if counts.get("stage_failure"):
             print(f"alerts: run_errors_by_stage={_format_stage_errors(stage_errors)}", file=out)
             return 0
@@ -542,33 +591,30 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
         if counts.get("quiet_hours"):
             print("alerts: quiet_hours=1", file=out)
             return 0
-        metrics = _summary_metrics(counts)
         if env.get("ALERTS_DRY_RUN", "true").strip().lower() != "false":
-            print("dry_run: preferences={preferences} places={places} alerts={alerts} "
-                  "unconfirmed={unconfirmed} missing_email={missing_email} missing_token={missing_token} "
-                  "duplicates={duplicates} capped={capped} candidate_users={users}".format(
-                      **counts, users=len(dry_run_ids))
-                  + " " + metrics + " run_errors_by_stage=" + counts["run_errors_by_stage"], file=out)
+            print(_format_alert_summary(counts, True, len(dry_run_ids)), file=out)
             return 0
-        code_summary = _format_send_error_codes(counts["send_error_codes"])
         if counts["send_errors"]:
             print("send_error_hints: invalid_from_address=Check the sender address and verify its domain; "
                   "testing_emails=Without a verified domain, send only to your own address; "
                   "restricted_api_key=Check key permissions; missing_api_key=Set RESEND_API_KEY; "
                   "network=Check DNS, TLS, and connectivity", file=out)
-        print("alerts: preferences={preferences} places={places} alerts={alerts} sent={sent} "
-              "accepted_alerts={accepted_alerts} send_errors={send_errors} log_errors={log_errors} "
-              "send_error_codes={send_error_codes} "
-              "unconfirmed={unconfirmed} missing_email={missing_email} missing_token={missing_token} "
-              "duplicates={duplicates} capped={capped}".format(**counts, send_error_codes=code_summary)
-              + " " + metrics + " run_errors_by_stage=" + counts["run_errors_by_stage"], file=out)
+        print(_format_alert_summary(counts, False), file=out)
         return 0
     except Exception as error:
-        status = getattr(error, "code", None)
-        if not isinstance(status, int):
-            status = "none"
-        print(f"run_error stage=load_stats error={type(error).__name__} status={status}", file=out)
-        print("alerts: run_errors_by_stage=load_stats:1", file=out)
+        frames = traceback.extract_tb(error.__traceback__)
+        if frames:
+            frame = frames[-1]
+            where = f"{frame.filename}:{frame.lineno}:{frame.name}"
+        else:
+            where = "unknown:0:unknown"
+        print(f"run_error stage=unexpected error={type(error).__name__} "
+              f"status={_exception_status(error)} where={where}", file=out)
+        current_counts = counts or progress.get("counts") or {
+            "users_by_threshold": {"usg": 0, "unhealthy": 0, "very_unhealthy": 0},
+            "max_current_aqi": None, "max_tomorrow_aqi": None,
+        }
+        print(_format_alert_summary(current_counts, False, run_errors="unexpected:1"), file=out)
         return 0
 
 

@@ -2,6 +2,7 @@ import io
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
@@ -75,6 +76,97 @@ class StageErrorReportingTests(unittest.TestCase):
         self.assertNotIn("person@example.invalid", output.getvalue())
         for secret in ("secret", "opaque-token", "user-one", "user-two"):
             self.assertNotIn(secret, output.getvalue())
+
+
+class EndToEndSendSummaryTests(unittest.TestCase):
+    def _run_send_case(self, send_succeeds):
+        allowed_email = "alerts-recipient@example.invalid"
+
+        class FakeSupabaseAPI:
+            def __init__(self):
+                self.inserted_rows = []
+
+            def alert_preferences(self):
+                return [{"user_id": "user-1", "unsubscribe_token": "test-token",
+                         "threshold": "unhealthy"}]
+
+            def user(self, user_id):
+                return {"email": allowed_email, "email_confirmed_at": "2026-01-01T00:00:00Z"}
+
+            def saved_places(self, user_id):
+                return [{"id": "place-1", "name": "Home", "lat": -1.0, "lon": 36.0}]
+
+            def alert_log(self, user_id, local_date):
+                return []
+
+            def insert_alert_log(self, rows):
+                self.inserted_rows.extend(rows)
+
+        class FakeResendAPI:
+            last_error_code = None
+
+            def send(self, *args):
+                if not send_succeeds:
+                    self.last_error_code = "403:validation_error"
+                return send_succeeds
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data_dir = root / "public/api/v1"
+            data_dir.mkdir(parents=True)
+            (data_dir / "stations.json").write_text(json.dumps({"stations": [{
+                "id": "station-1", "site_name": "Central", "lat": -1.0, "lon": 36.0,
+                "status": "online", "now": {"aqi": 80},
+            }]}), encoding="utf-8")
+            (data_dir / "stats.json").write_text(json.dumps({
+                "generated_at": "2026-01-01T08:00:00Z",
+            }), encoding="utf-8")
+            env = {"SUPABASE_URL": "https://supabase.example.invalid",
+                   "SUPABASE_SERVICE_ROLE_KEY": "test-service-key",
+                   "RESEND_API_KEY": "test-resend-key", "ALERTS_FROM": "sender@example.invalid",
+                   "ALERTS_ALLOWLIST": allowed_email, "ALERTS_TEST_MIN_AQI": "1",
+                   "ALERTS_DRY_RUN": "false"}
+            api, mailer, output = FakeSupabaseAPI(), FakeResendAPI(), io.StringIO()
+            result = send_alerts.main(
+                env=env, root=root, now=datetime(2026, 1, 1, 9, tzinfo=timezone.utc),
+                api=api, mailer=mailer, out=output)
+        return result, output.getvalue(), api.inserted_rows
+
+    def test_live_summary_after_successful_send(self):
+        result, output, inserted_rows = self._run_send_case(True)
+        self.assertEqual(result, 0)
+        self.assertIn("alerts: preferences=1 places=1 alerts=1 sent=1 accepted_alerts=1", output)
+        self.assertIn("run_errors_by_stage=none", output)
+        self.assertEqual(len(inserted_rows), 1)
+        for sensitive in ("alerts-recipient@example.invalid", "test-service-key", "test-resend-key", "test-token"):
+            self.assertNotIn(sensitive, output)
+
+    def test_live_summary_after_failed_send(self):
+        result, output, inserted_rows = self._run_send_case(False)
+        self.assertEqual(result, 0)
+        self.assertIn("alerts: preferences=1 places=1 alerts=1 sent=0 accepted_alerts=0", output)
+        self.assertIn("send_errors=1", output)
+        self.assertIn("send_error_codes=403:validation_error x1", output)
+        self.assertEqual(inserted_rows, [])
+
+    def test_unexpected_summary_error_reports_location_and_keeps_send_counts(self):
+        original_formatter = send_alerts._format_alert_summary
+        calls = 0
+
+        def raise_summary_type_error(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise TypeError("summary failure details")
+            return original_formatter(*args, **kwargs)
+
+        with patch.object(send_alerts, "_format_alert_summary", side_effect=raise_summary_type_error):
+            result, output, _ = self._run_send_case(True)
+        self.assertEqual(result, 0)
+        self.assertRegex(output, r"run_error stage=unexpected error=TypeError status=none where=.*:\d+:raise_summary_type_error")
+        self.assertIn("alerts: preferences=1 places=1 alerts=1 sent=1 accepted_alerts=1", output)
+        self.assertIn("run_errors_by_stage=unexpected:1", output)
+        self.assertNotIn("summary failure details", output)
 
 
 class TestModeTests(unittest.TestCase):
