@@ -6,6 +6,7 @@ import html
 import json
 import math
 import os
+from collections import Counter
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -136,6 +137,10 @@ def _summary_metrics(counts: dict[str, Any]) -> str:
             f"very_unhealthy={cohorts['very_unhealthy']}")
 
 
+def _format_send_error_codes(codes: dict[str, int]) -> str:
+    return ",".join(f"{code} x{count}" for code, count in sorted(codes.items())) or "none"
+
+
 def is_quiet_hours(now: datetime) -> bool:
     local = now.astimezone(NAIROBI)
     return not (6 <= local.hour < 21)
@@ -259,9 +264,11 @@ class SupabaseAPI:
 class ResendAPI:
     def __init__(self, api_key: str, timeout: int = 20):
         self.api_key, self.timeout = api_key, timeout
+        self.last_error_code: str | None = None
 
     def send(self, from_address: str, to_address: str, subject: str, text: str,
              html_body: str, unsubscribe_url: str) -> bool:
+        self.last_error_code = None
         payload = {
             "from": from_address, "to": [to_address], "subject": subject,
             "text": text, "html": html_body,
@@ -274,8 +281,22 @@ class ResendAPI:
                                    "Content-Type": "application/json"}, method="POST")
         try:
             with urlopen(request, timeout=self.timeout) as response:
-                return 200 <= response.status < 300
-        except (HTTPError, URLError, TimeoutError, OSError):
+                success = 200 <= response.status < 300
+                if not success:
+                    self.last_error_code = f"{response.status}:unknown"
+                return success
+        except HTTPError as error:
+            name = "unknown"
+            try:
+                payload = json.loads(error.read().decode("utf-8"))
+                if isinstance(payload, dict) and isinstance(payload.get("name"), str):
+                    name = payload["name"]
+            except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+                pass
+            self.last_error_code = f"{error.code}:{name}"
+            return False
+        except (URLError, TimeoutError, OSError) as error:
+            self.last_error_code = f"network:{type(error).__name__}"
             return False
 
 
@@ -337,7 +358,7 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
     preferences = api.alert_preferences()
     counts: dict[str, Any] = {"preferences": len(preferences), "places": 0, "alerts": 0, "unconfirmed": 0,
               "missing_email": 0, "missing_token": 0, "duplicates": 0, "capped": 0,
-              "sent": 0, "accepted_alerts": 0, "send_errors": 0, "log_errors": 0,
+              "sent": 0, "accepted_alerts": 0, "send_errors": 0, "send_error_codes": Counter(), "log_errors": 0,
               "places_with_estimate": 0, "max_current_aqi": None, "max_tomorrow_aqi": None,
               "users_by_threshold": {"usg": 0, "unhealthy": 0, "very_unhealthy": 0}}
     queue: list[dict[str, Any]] = []
@@ -418,6 +439,8 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
         if not mailer.send(env["ALERTS_FROM"], item["email"], "Nairobi air quality alert",
                            text_body, html_body, unsubscribe_url):
             counts["send_errors"] += 1
+            code = getattr(mailer, "last_error_code", None) or "network:UnknownError"
+            counts["send_error_codes"][code] += 1
             continue
         counts["sent"] += 1
         counts["accepted_alerts"] += len(item["alerts"])
@@ -461,14 +484,21 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
         if env.get("ALERTS_DRY_RUN", "true").strip().lower() != "false":
             print("dry_run: preferences={preferences} places={places} alerts={alerts} "
                   "unconfirmed={unconfirmed} missing_email={missing_email} missing_token={missing_token} "
-                  "duplicates={duplicates} capped={capped} candidate_users={users} user_ids={ids}".format(
-                      **counts, users=len(dry_run_ids), ids=",".join(uid[:8] for uid in dry_run_ids))
+                  "duplicates={duplicates} capped={capped} candidate_users={users}".format(
+                      **counts, users=len(dry_run_ids))
                   + " " + metrics, file=out)
             return 0
+        code_summary = _format_send_error_codes(counts["send_error_codes"])
+        if counts["send_errors"]:
+            print("send_error_hints: invalid_from_address=Check the sender address and verify its domain; "
+                  "testing_emails=Without a verified domain, send only to your own address; "
+                  "restricted_api_key=Check key permissions; missing_api_key=Set RESEND_API_KEY; "
+                  "network=Check DNS, TLS, and connectivity", file=out)
         print("alerts: preferences={preferences} places={places} alerts={alerts} sent={sent} "
               "accepted_alerts={accepted_alerts} send_errors={send_errors} log_errors={log_errors} "
+              "send_error_codes={send_error_codes} "
               "unconfirmed={unconfirmed} missing_email={missing_email} missing_token={missing_token} "
-              "duplicates={duplicates} capped={capped}".format(**counts) + " " + metrics, file=out)
+              "duplicates={duplicates} capped={capped}".format(**counts, send_error_codes=code_summary) + " " + metrics, file=out)
         return 1 if counts["log_errors"] else 0
     except Exception:
         print("alerts: run_errors=1", file=out)

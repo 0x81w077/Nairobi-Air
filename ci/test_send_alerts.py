@@ -21,6 +21,14 @@ class SupabaseHeaderTests(unittest.TestCase):
         self.assertEqual(headers["Authorization"], "Bearer legacy.jwt.value")
 
 
+class SendErrorSummaryTests(unittest.TestCase):
+    def test_formats_status_name_and_network_codes_with_counts(self):
+        self.assertEqual(send_alerts._format_send_error_codes({
+            "403:validation_error": 1,
+            "network:TimeoutError": 2,
+        }), "403:validation_error x1,network:TimeoutError x2")
+
+
 class TestModeTests(unittest.TestCase):
     def test_allowlisted_user_uses_test_threshold_and_triggers(self):
         allowlist = {"allowed@example.invalid"}
