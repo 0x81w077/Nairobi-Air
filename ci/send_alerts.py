@@ -114,6 +114,28 @@ def threshold_value(threshold: Any) -> int | None:
     return THRESHOLDS.get(str(threshold or "").strip().lower())
 
 
+def effective_threshold(threshold: Any, email: str, allowlist: set[str] | None,
+                        test_min_aqi: Any) -> float | int | None:
+    normal = threshold_value(threshold)
+    test_value = finite_number(test_min_aqi)
+    if allowlist and email.casefold() in allowlist and test_value is not None:
+        return test_value
+    return normal
+
+
+def _max_label(value: float | None) -> str:
+    return "none" if value is None else f"{value:g}"
+
+
+def _summary_metrics(counts: dict[str, Any]) -> str:
+    cohorts = counts["users_by_threshold"]
+    return (f"places_with_estimate={counts['places_with_estimate']} "
+            f"max_current_aqi={_max_label(counts['max_current_aqi'])} "
+            f"max_tomorrow_aqi={_max_label(counts['max_tomorrow_aqi'])} "
+            f"users_by_threshold=usg={cohorts['usg']} unhealthy={cohorts['unhealthy']} "
+            f"very_unhealthy={cohorts['very_unhealthy']}")
+
+
 def is_quiet_hours(now: datetime) -> bool:
     local = now.astimezone(NAIROBI)
     return not (6 <= local.hour < 21)
@@ -313,9 +335,11 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
     local_date = now.astimezone(NAIROBI).date()
     allowlist = _allowlist(env)
     preferences = api.alert_preferences()
-    counts = {"preferences": len(preferences), "places": 0, "alerts": 0, "unconfirmed": 0,
+    counts: dict[str, Any] = {"preferences": len(preferences), "places": 0, "alerts": 0, "unconfirmed": 0,
               "missing_email": 0, "missing_token": 0, "duplicates": 0, "capped": 0,
-              "sent": 0, "accepted_alerts": 0, "send_errors": 0, "log_errors": 0}
+              "sent": 0, "accepted_alerts": 0, "send_errors": 0, "log_errors": 0,
+              "places_with_estimate": 0, "max_current_aqi": None, "max_tomorrow_aqi": None,
+              "users_by_threshold": {"usg": 0, "unhealthy": 0, "very_unhealthy": 0}}
     queue: list[dict[str, Any]] = []
     for preference in preferences:
         user_id = str(preference.get("user_id") or "")
@@ -338,13 +362,28 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
         places = api.saved_places(user_id)
         counts["places"] += len(places)
         existing = api.alert_log(user_id, local_date)
-        threshold = threshold_value(preference.get("threshold"))
+        normal_threshold = threshold_value(preference.get("threshold"))
+        if normal_threshold is not None:
+            for category, value in THRESHOLDS.items():
+                if value == normal_threshold:
+                    counts["users_by_threshold"][category] += 1
+                    break
+        threshold = effective_threshold(preference.get("threshold"), email, allowlist,
+                                        env.get("ALERTS_TEST_MIN_AQI"))
         if threshold is None:
             continue
         alerts = []
         for place in places:
             current = current_estimate(place, stations)
             forecast = tomorrow_estimate(place, stations)
+            if current is not None or forecast is not None:
+                counts["places_with_estimate"] += 1
+            if current is not None:
+                prior = counts["max_current_aqi"]
+                counts["max_current_aqi"] = current["aqi"] if prior is None else max(prior, current["aqi"])
+            if forecast is not None:
+                prior = counts["max_tomorrow_aqi"]
+                counts["max_tomorrow_aqi"] = forecast["aqi"] if prior is None else max(prior, forecast["aqi"])
             if current is not None and current["aqi"] >= threshold:
                 if is_duplicate_alert(existing, place.get("id"), "current", local_date):
                     counts["duplicates"] += 1
@@ -398,6 +437,8 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
     out = out or sys.stdout
     if any(not env.get(name) for name in REQUIRED_ENV):
         return 0
+    if env.get("ALERTS_TEST_MIN_AQI") and not _allowlist(env):
+        print("test mode ignored: no allowlist", file=out)
     env.setdefault("APP_URL", "https://nairobiair.open-nai-air.workers.dev")
     now = now or datetime.now(timezone.utc)
     try:
@@ -416,16 +457,18 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
         if counts.get("quiet_hours"):
             print("alerts: quiet_hours=1", file=out)
             return 0
+        metrics = _summary_metrics(counts)
         if env.get("ALERTS_DRY_RUN", "true").strip().lower() != "false":
             print("dry_run: preferences={preferences} places={places} alerts={alerts} "
                   "unconfirmed={unconfirmed} missing_email={missing_email} missing_token={missing_token} "
                   "duplicates={duplicates} capped={capped} candidate_users={users} user_ids={ids}".format(
-                      **counts, users=len(dry_run_ids), ids=",".join(uid[:8] for uid in dry_run_ids)), file=out)
+                      **counts, users=len(dry_run_ids), ids=",".join(uid[:8] for uid in dry_run_ids))
+                  + " " + metrics, file=out)
             return 0
         print("alerts: preferences={preferences} places={places} alerts={alerts} sent={sent} "
               "accepted_alerts={accepted_alerts} send_errors={send_errors} log_errors={log_errors} "
               "unconfirmed={unconfirmed} missing_email={missing_email} missing_token={missing_token} "
-              "duplicates={duplicates} capped={capped}".format(**counts), file=out)
+              "duplicates={duplicates} capped={capped}".format(**counts) + " " + metrics, file=out)
         return 1 if counts["log_errors"] else 0
     except Exception:
         print("alerts: run_errors=1", file=out)

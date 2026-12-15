@@ -21,6 +21,57 @@ class SupabaseHeaderTests(unittest.TestCase):
         self.assertEqual(headers["Authorization"], "Bearer legacy.jwt.value")
 
 
+class TestModeTests(unittest.TestCase):
+    def test_allowlisted_user_uses_test_threshold_and_triggers(self):
+        allowlist = {"allowed@example.invalid"}
+        threshold = send_alerts.effective_threshold("unhealthy", "allowed@example.invalid",
+                                                   allowlist, "70")
+        place = {"id": "p1", "name": "Test", "lat": 0.0, "lon": 0.0}
+        stations = [{"site_name": "near", "lat": 0.0, "lon": 0.0, "status": "online",
+                     "now": {"aqi": 80}}]
+        self.assertEqual(threshold, 70)
+        self.assertEqual(len(send_alerts.alerts_for_place(place, stations, threshold, [],
+                                                          datetime(2026, 1, 1).date())), 1)
+
+    def test_non_allowlisted_user_keeps_normal_threshold(self):
+        allowlist = {"allowed@example.invalid"}
+        threshold = send_alerts.effective_threshold("unhealthy", "other@example.invalid",
+                                                   allowlist, "70")
+        place = {"id": "p1", "name": "Test", "lat": 0.0, "lon": 0.0}
+        stations = [{"site_name": "near", "lat": 0.0, "lon": 0.0, "status": "online",
+                     "now": {"aqi": 80}}]
+        self.assertEqual(threshold, 151)
+        self.assertEqual(send_alerts.alerts_for_place(place, stations, threshold, [],
+                                                      datetime(2026, 1, 1).date()), [])
+
+    def test_empty_allowlist_ignores_test_value_and_prints_message(self):
+        self.assertEqual(send_alerts.effective_threshold("usg", "any@example.invalid", set(), "20"), 101)
+
+        class EmptyAPI:
+            def alert_preferences(self):
+                return []
+
+        class NoopMailer:
+            pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data_dir = root / "public/api/v1"
+            data_dir.mkdir(parents=True)
+            (data_dir / "stations.json").write_text(json.dumps({"stations": []}), encoding="utf-8")
+            (data_dir / "stats.json").write_text(
+                json.dumps({"generated_at": "2026-01-01T10:00:00Z"}), encoding="utf-8")
+            env = {"SUPABASE_URL": "https://example.invalid", "SUPABASE_SERVICE_ROLE_KEY": "dummy",
+                   "RESEND_API_KEY": "dummy", "ALERTS_FROM": "alerts@example.invalid",
+                   "ALERTS_DRY_RUN": "true", "ALERTS_ALLOWLIST": "", "ALERTS_TEST_MIN_AQI": "20"}
+            output = io.StringIO()
+            result = send_alerts.main(env=env, root=root,
+                                      now=datetime(2026, 1, 1, 12, tzinfo=timezone.utc),
+                                      api=EmptyAPI(), mailer=NoopMailer(), out=output)
+        self.assertEqual(result, 0)
+        self.assertIn("test mode ignored: no allowlist", output.getvalue())
+
+
 class AlertLogicTests(unittest.TestCase):
     def test_idw_power_two(self):
         place = {"lat": 0.0, "lon": 0.0}

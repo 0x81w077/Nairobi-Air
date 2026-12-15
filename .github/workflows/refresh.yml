@@ -67,7 +67,9 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           ALERTS_FROM: ${{ secrets.ALERTS_FROM }}
-          ALERTS_DRY_RUN: "true"
+          ALERTS_DRY_RUN: ${{ vars.ALERTS_DRY_RUN || 'true' }}
+          ALERTS_ALLOWLIST: ${{ vars.ALERTS_ALLOWLIST }}
+          ALERTS_TEST_MIN_AQI: ${{ vars.ALERTS_TEST_MIN_AQI }}
         run: python ci/send_alerts.py
 
       - name: Save state
