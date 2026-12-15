@@ -54,8 +54,21 @@ jobs:
       - name: Validate
         run: python ci/validate_json.py public/api/v1
 
+      - name: Alert tests
+        run: python -m unittest ci/test_send_alerts.py
+
       - name: Publish data
         run: bash ci/upload_data.sh public/api/v1
+
+      - name: Send alerts
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERTS_FROM: ${{ secrets.ALERTS_FROM }}
+          ALERTS_DRY_RUN: "true"
+        run: python ci/send_alerts.py
 
       - name: Save state
         run: bash ci/state_push.sh

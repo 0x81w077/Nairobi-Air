@@ -1,0 +1,75 @@
+import io
+import json
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ci import send_alerts
+
+
+class AlertLogicTests(unittest.TestCase):
+    def test_idw_power_two(self):
+        place = {"lat": 0.0, "lon": 0.0}
+        stations = [
+            {"site_name": "near", "lat": 0.01, "lon": 0.0, "status": "online", "now": {"aqi": 100}},
+            {"site_name": "far", "lat": 0.02, "lon": 0.0, "status": "online", "now": {"aqi": 200}},
+        ]
+        result = send_alerts.current_estimate(place, stations)
+        self.assertIsNotNone(result)
+        self.assertAlmostEqual(result["aqi"], 120.0, places=6)
+        self.assertEqual(result["station"], "near")
+
+    def test_threshold_mapping(self):
+        self.assertEqual(send_alerts.threshold_value("usg"), 101)
+        self.assertEqual(send_alerts.threshold_value("unhealthy"), 151)
+        self.assertEqual(send_alerts.threshold_value("very_unhealthy"), 201)
+        self.assertIsNone(send_alerts.threshold_value("unknown"))
+        self.assertEqual(send_alerts.category_for_aqi(101), "Unhealthy for Sensitive Groups")
+        self.assertEqual(send_alerts.category_for_aqi(301), "Hazardous")
+
+    def test_qc_station_is_excluded(self):
+        place = {"lat": 0.0, "lon": 0.0}
+        stations = [
+            {"site_name": "bad", "lat": 0.001, "lon": 0.0, "status": "online", "qc": False, "now": {"aqi": 400}},
+            {"site_name": "good", "lat": 0.02, "lon": 0.0, "status": "online", "now": {"aqi": 80}},
+        ]
+        result = send_alerts.current_estimate(place, stations)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["station"], "good")
+        self.assertAlmostEqual(result["aqi"], 80)
+
+    def test_quiet_hours_are_nairobi_local(self):
+        before = datetime(2026, 1, 1, 2, 59, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, 3, 0, tzinfo=timezone.utc)
+        end = datetime(2026, 1, 1, 17, 59, tzinfo=timezone.utc)
+        after = datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc)
+        self.assertTrue(send_alerts.is_quiet_hours(before))
+        self.assertFalse(send_alerts.is_quiet_hours(start))
+        self.assertFalse(send_alerts.is_quiet_hours(end))
+        self.assertTrue(send_alerts.is_quiet_hours(after))
+
+    def test_dedup_key(self):
+        rows = [{"place_key": "p1", "kind": "current", "local_date": "2026-01-02"}]
+        self.assertTrue(send_alerts.is_duplicate_alert(rows, "p1", "current", "2026-01-02"))
+        self.assertFalse(send_alerts.is_duplicate_alert(rows, "p1", "forecast", "2026-01-02"))
+        self.assertFalse(send_alerts.is_duplicate_alert(rows, "p1", "current", "2026-01-03"))
+
+    def test_stale_data_skip_without_network(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data_dir = root / "public/api/v1"
+            data_dir.mkdir(parents=True)
+            (data_dir / "stations.json").write_text(json.dumps({"stations": []}), encoding="utf-8")
+            (data_dir / "stats.json").write_text(json.dumps({"generated_at": "2025-12-31T00:00:00Z"}), encoding="utf-8")
+            env = {"SUPABASE_URL": "https://example.invalid", "SUPABASE_SERVICE_ROLE_KEY": "dummy",
+                   "RESEND_API_KEY": "dummy", "ALERTS_FROM": "alerts@example.invalid", "ALERTS_DRY_RUN": "true"}
+            output = io.StringIO()
+            result = send_alerts.main(env=env, root=root,
+                                      now=datetime(2026, 1, 1, tzinfo=timezone.utc), out=output)
+        self.assertEqual(result, 0)
+        self.assertEqual(output.getvalue(), "stale data, skipping\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
