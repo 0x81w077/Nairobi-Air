@@ -694,7 +694,7 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
         return 0
     if env.get("ALERTS_TEST_MIN_AQI") and not _allowlist(env):
         print("test mode ignored: no allowlist", file=out)
-    env.setdefault("APP_URL", "https://nairobiair.open-nai-air.workers.dev")
+    env["APP_URL"] = (env.get("APP_URL") or "https://www.naiair.co.ke").rstrip("/") or "https://www.naiair.co.ke"
     now = now or datetime.now(timezone.utc)
     progress: dict[str, Any] = {}
     counts: dict[str, Any] | None = None

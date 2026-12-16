@@ -10,6 +10,35 @@ from urllib.error import HTTPError
 from ci import send_alerts
 
 
+class AppUrlTests(unittest.TestCase):
+    def _normalized_app_url(self, app_url=None):
+        captured = {}
+
+        def fake_run(env, *_args):
+            captured["APP_URL"] = env["APP_URL"]
+            return {"quiet_hours": True}, [], {}
+
+        env = {
+            "SUPABASE_URL": "https://example.invalid",
+            "SUPABASE_SERVICE_ROLE_KEY": "test-service-key",
+            "RESEND_API_KEY": "re_test-key",
+            "ALERTS_FROM": "alerts@example.invalid",
+        }
+        if app_url is not None:
+            env["APP_URL"] = app_url
+        with patch.object(send_alerts, "_run", side_effect=fake_run):
+            send_alerts.main(env=env, out=io.StringIO())
+        return captured["APP_URL"]
+
+    def test_missing_or_empty_app_url_uses_production_default(self):
+        self.assertEqual(self._normalized_app_url(), "https://www.naiair.co.ke")
+        self.assertEqual(self._normalized_app_url(""), "https://www.naiair.co.ke")
+
+    def test_app_url_trailing_slash_is_removed(self):
+        self.assertEqual(self._normalized_app_url("https://www.naiair.co.ke/"),
+                         "https://www.naiair.co.ke")
+
+
 class SupabaseHeaderTests(unittest.TestCase):
     def test_new_secret_key_uses_apikey_only(self):
         headers = send_alerts.build_supabase_headers("sb_secret_test_value")
