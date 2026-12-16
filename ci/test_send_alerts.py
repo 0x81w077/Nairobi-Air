@@ -49,6 +49,41 @@ class SendErrorSummaryTests(unittest.TestCase):
         headers = {name.lower(): value for name, value in captured["request"].header_items()}
         self.assertEqual(headers["user-agent"], "NaiAir-Alerts/1.0 (+https://naiair.co.ke)")
         self.assertEqual(headers["accept"], "application/json")
+        payload = json.loads(captured["request"].data.decode("utf-8"))
+        self.assertEqual(payload["headers"]["List-Unsubscribe"],
+                         "<https://example.invalid/unsubscribe?token=t>")
+        self.assertEqual(payload["headers"]["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click")
+
+    def test_visible_and_one_click_unsubscribe_urls_are_distinct(self):
+        token = "123e4567-e89b-12d3-a456-426614174000"
+        self.assertEqual(send_alerts.build_unsubscribe_url("https://project.supabase.co/", token),
+                         "https://project.supabase.co/functions/v1/unsubscribe?token=" + token)
+        self.assertEqual(send_alerts.build_unsubscribe_page_url("https://naiair.co.ke/", token),
+                         "https://naiair.co.ke/unsubscribe?token=" + token)
+
+    def test_html_email_escapes_dynamic_place_name_and_includes_visible_page_link(self):
+        token_url = "https://naiair.co.ke/unsubscribe?token=123e4567-e89b-12d3-a456-426614174000"
+        plain, rendered = send_alerts.render_email([{
+            "place_name": "<b>x</b>", "aqi": 132, "category": "Unhealthy for Sensitive Groups",
+            "kind": "forecast",
+        }], "https://naiair.co.ke", token_url, "Unhealthy for Sensitive Groups")
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", rendered)
+        self.assertNotIn("<b>x</b>", rendered)
+        self.assertIn("max-width:560px", rendered)
+        self.assertIn("Tomorrow (forecast)", rendered)
+        self.assertIn("https://naiair.co.ke/unsubscribe?token=", plain)
+        self.assertIn(token_url, rendered)
+
+    def test_subject_uses_worst_category_and_additional_alert_count(self):
+        one = [{"place_name": "Home", "category": "Moderate"}]
+        three = [
+            {"place_name": "Home", "category": "Good"},
+            {"place_name": "School", "category": "Unhealthy"},
+            {"place_name": "Work", "category": "Hazardous"},
+        ]
+        self.assertEqual(send_alerts.build_email_subject(one), "NaiAir alert: Moderate at Home")
+        self.assertEqual(send_alerts.build_email_subject(three),
+                         "NaiAir alert: Hazardous at Home +2 more places")
 
     def test_formats_status_name_and_network_codes_with_counts(self):
         self.assertEqual(send_alerts._format_send_error_codes({

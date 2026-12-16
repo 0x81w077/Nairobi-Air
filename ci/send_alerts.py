@@ -25,6 +25,27 @@ EARTH_RADIUS_KM = 6371.0088
 MAX_RADIUS_KM = 6.0
 MAX_EMAILS_PER_RUN = 100
 THRESHOLDS = {"usg": 101, "unhealthy": 151, "very_unhealthy": 201}
+THRESHOLD_LABELS = {
+    "usg": "Unhealthy for Sensitive Groups",
+    "unhealthy": "Unhealthy",
+    "very_unhealthy": "Very Unhealthy",
+}
+CATEGORY_STYLES = {
+    "Good": ("#00e400", "#183237"),
+    "Moderate": ("#ffff00", "#183237"),
+    "Unhealthy for Sensitive Groups": ("#ff7e00", "#183237"),
+    "Unhealthy": ("#ff0000", "#ffffff"),
+    "Very Unhealthy": ("#8f3f97", "#ffffff"),
+    "Hazardous": ("#7e0023", "#ffffff"),
+}
+HEALTH_TIPS = {
+    "Good": "Enjoy your usual outdoor activities.",
+    "Moderate": "Sensitive groups may want to limit prolonged outdoor exertion.",
+    "Unhealthy for Sensitive Groups": "Sensitive groups should reduce prolonged outdoor exertion.",
+    "Unhealthy": "Limit outdoor activity and consider a well-fitting mask.",
+    "Very Unhealthy": "Avoid outdoor exertion and keep windows closed.",
+    "Hazardous": "Stay indoors if possible and reduce outdoor exposure.",
+}
 REQUIRED_ENV = ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RESEND_API_KEY", "ALERTS_FROM")
 ALERTS_USER_AGENT = "NaiAir-Alerts/1.0 (+https://naiair.co.ke)"
 
@@ -405,30 +426,97 @@ def build_unsubscribe_url(supabase_url: str, token: str) -> str:
     return supabase_url.rstrip("/") + "/functions/v1/unsubscribe?" + urlencode({"token": token})
 
 
+def build_unsubscribe_page_url(app_url: str, token: str) -> str:
+    return app_url.rstrip("/") + "/unsubscribe?" + urlencode({"token": token})
+
+
+def build_email_subject(items: list[dict[str, Any]]) -> str:
+    if not items:
+        return "NaiAir air quality alert"
+    severity = {category: index for index, category in enumerate(CATEGORY_STYLES)}
+    worst = max(items, key=lambda item: severity.get(str(item.get("category", "")), -1))
+    subject = f"NaiAir alert: {worst.get('category', 'Air quality alert')} at {items[0].get('place_name', 'Saved place')}"
+    if len(items) > 1:
+        subject += f" +{len(items) - 1} more places"
+    return subject
+
+
 def render_email(items: list[dict[str, Any]], app_url: str,
-                 unsubscribe_url: str) -> tuple[str, str]:
-    lines = ["Nairobi air quality alert", ""]
-    html_items = []
+                 unsubscribe_page_url: str,
+                 threshold_label: str = "your selected threshold") -> tuple[str, str]:
+    safe_app_url = html.escape(app_url.rstrip("/"), quote=True)
+    logo_url = html.escape(app_url.rstrip("/") + "/email-logo.png", quote=True)
+    safe_unsubscribe_url = html.escape(unsubscribe_page_url, quote=True)
+    safe_threshold = html.escape(str(threshold_label))
+    plain_lines = ["NaiAir air quality alerts", "Air quality alert for your saved places", ""]
+    cards = []
     for item in items:
-        label = "Forecast" if item["kind"] == "forecast" else "Current"
-        lines.append(f'{item["place_name"]} — {label}: AQI {item["aqi"]:.0f} '
-                     f'({item["category"]}); nearest station {item["station"]} '
-                     f'({item["distance_km"]:.1f} km)')
-        if item["kind"] == "forecast":
-            lines.append("Research forecast, not an official index")
-        html_items.append("<li><strong>" + html.escape(item["place_name"]) + "</strong> — "
-                          + label + f': AQI {item["aqi"]:.0f} ({html.escape(item["category"])}); '
-                          + "nearest station " + html.escape(item["station"])
-                          + f' ({item["distance_km"]:.1f} km)'
-                          + ("<br>Research forecast, not an official index"
-                             if item["kind"] == "forecast" else "") + "</li>")
-    lines.extend(["", "Open NaiAir: " + app_url, "Unsubscribe: " + unsubscribe_url])
-    html_body = ("<!doctype html><html><body><h1>Nairobi air quality alert</h1><ul>"
-                 + "".join(html_items)
-                 + "</ul><p><a href=\"" + html.escape(app_url, quote=True) + "\">Open NaiAir</a></p>"
-                 + "<p><a href=\"" + html.escape(unsubscribe_url, quote=True)
-                 + "\">Unsubscribe</a></p></body></html>")
-    return "\n".join(lines), html_body
+        place_name = str(item.get("place_name", "Saved place"))
+        category = str(item.get("category", ""))
+        safe_place = html.escape(place_name)
+        safe_category = html.escape(category)
+        label = "Tomorrow (forecast)" if item.get("kind") == "forecast" else "Now"
+        aqi = f"{float(item.get('aqi', 0)):.0f}"
+        background, foreground = CATEGORY_STYLES.get(category, ("#e5eaea", "#183237"))
+        tip = HEALTH_TIPS.get(category, "Use local health guidance to plan outdoor activity.")
+        safe_tip = html.escape(tip)
+        plain_lines.extend([
+            place_name,
+            f"AQI {aqi} — {category}",
+            label,
+            f"Health tip: {tip}",
+            "",
+        ])
+        cards.append(
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            'style="width:100%;margin:0 0 14px;background-color:#ffffff;border:1px solid #dce5e5;">'
+            '<tr><td style="padding:18px 20px;color:#183237;font-family:Arial,Helvetica,sans-serif;">'
+            f'<div style="font-size:18px;font-weight:700;line-height:1.35;color:#183237;">{safe_place}</div>'
+            f'<div style="padding-top:10px;font-size:28px;font-weight:700;line-height:1.2;color:#183237;">AQI {aqi}</div>'
+            f'<div style="padding-top:10px;"><span style="display:inline-block;padding:5px 9px;'
+            f'background-color:{background};color:{foreground};font-size:13px;font-weight:700;">{safe_category}</span></div>'
+            f'<div style="padding-top:12px;font-size:14px;color:#385256;">{label}</div>'
+            f'<div style="padding-top:7px;font-size:14px;line-height:1.5;color:#385256;">{safe_tip}</div>'
+            '</td></tr></table>'
+        )
+
+    plain_lines.extend([
+        f"Open NaiAir: {app_url.rstrip('/')}",
+        "Values between stations are estimates (inverse-distance weighting). Research forecast, not an official index.",
+        f"You chose alerts when air reaches {threshold_label} or worse.",
+        f"Unsubscribe: {unsubscribe_page_url}",
+        "NaiAir · Nairobi",
+    ])
+    html_body = (
+        '<!doctype html><html><body style="margin:0;padding:0;background-color:#f1f5f5;">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="width:100%;background-color:#f1f5f5;"><tr><td align="center" style="padding:24px 12px;">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="width:100%;max-width:560px;background-color:#ffffff;color:#183237;">'
+        '<tr><td style="padding:20px 22px;border-bottom:1px solid #dce5e5;">'
+        f'<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:12px;">'
+        f'<img src="{logo_url}" width="40" alt="NaiAir" style="display:block;width:40px;height:auto;border:0;">'
+        '</td><td style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;color:#183237;">'
+        'NaiAir air quality alerts</td></tr></table></td></tr>'
+        '<tr><td style="padding:24px 22px 10px;font-family:Arial,Helvetica,sans-serif;">'
+        '<h1 style="margin:0;font-size:23px;line-height:1.3;color:#183237;">'
+        'Air quality alert for your saved places</h1></td></tr>'
+        f'<tr><td style="padding:8px 16px 4px;">{"".join(cards)}</td></tr>'
+        '<tr><td align="center" style="padding:18px 22px 26px;">'
+        f'<a href="{safe_app_url}" style="display:inline-block;padding:12px 22px;background-color:#1769aa;'
+        'color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;'
+        'text-decoration:none;">Open NaiAir</a></td></tr>'
+        '<tr><td style="padding:18px 22px 22px;border-top:1px solid #dce5e5;'
+        'font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#52666b;">'
+        '<p style="margin:0 0 9px;color:#52666b;">Values between stations are estimates (inverse-distance weighting). '
+        'Research forecast, not an official index.</p>'
+        f'<p style="margin:0 0 9px;color:#52666b;">You chose alerts when air reaches {safe_threshold} or worse.</p>'
+        f'<p style="margin:0 0 9px;color:#52666b;"><a href="{safe_unsubscribe_url}" '
+        'style="color:#1769aa;text-decoration:underline;">Unsubscribe</a></p>'
+        '<p style="margin:0;color:#52666b;">NaiAir · Nairobi</p>'
+        '</td></tr></table></td></tr></table></body></html>'
+    )
+    return "\n".join(plain_lines), html_body
 
 
 def _read_inputs(root: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -447,10 +535,13 @@ def _allowlist(env: dict[str, str]) -> set[str] | None:
     return {address.strip().casefold() for address in raw.split(",") if address.strip()}
 
 
-def _build_email_for_item(item: dict[str, Any], env: dict[str, str]) -> tuple[str, tuple[str, str]]:
-    unsubscribe_url = build_unsubscribe_url(env["SUPABASE_URL"], item["token"])
-    bodies = render_email(item["alerts"], env["APP_URL"], unsubscribe_url)
-    return unsubscribe_url, bodies
+def _build_email_for_item(item: dict[str, Any], env: dict[str, str]) -> tuple[str, tuple[str, str], str]:
+    function_url = build_unsubscribe_url(env["SUPABASE_URL"], item["token"])
+    page_url = build_unsubscribe_page_url(env["APP_URL"], item["token"])
+    threshold_label = THRESHOLD_LABELS.get(str(item.get("threshold", "")).lower(),
+                                           "your chosen threshold")
+    bodies = render_email(item["alerts"], env["APP_URL"], page_url, threshold_label)
+    return function_url, bodies, build_email_subject(item["alerts"])
 
 
 def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
@@ -553,7 +644,8 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
                                    "category": category_for_aqi(forecast["aqi"]),
                                    "station": forecast["station"], "distance_km": forecast["distance_km"]})
         if alerts:
-            queue.append({"user_id": user_id, "email": email, "token": token, "alerts": alerts})
+            queue.append({"user_id": user_id, "email": email, "token": token,
+                          "threshold": preference.get("threshold"), "alerts": alerts})
             counts["alerts"] += len(alerts)
     if len(queue) > MAX_EMAILS_PER_RUN:
         counts["capped"] = len(queue) - MAX_EMAILS_PER_RUN
@@ -570,9 +662,9 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
             stage_errors, out)
         if email_content is _STAGE_FAILED:
             continue
-        unsubscribe_url, (text_body, html_body) = email_content
+        unsubscribe_url, (text_body, html_body), subject = email_content
         sent = _run_stage("send_email", lambda: mailer.send(
-            env["ALERTS_FROM"], item["email"], "Nairobi air quality alert",
+            env["ALERTS_FROM"], item["email"], subject,
             text_body, html_body, unsubscribe_url), stage_errors, out)
         if sent is _STAGE_FAILED:
             continue
