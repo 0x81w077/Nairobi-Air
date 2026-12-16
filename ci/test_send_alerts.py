@@ -190,6 +190,25 @@ class SendErrorSummaryTests(unittest.TestCase):
         self.assertEqual(mailer.last_error_code, "403:html_body:cf_ray_present=true")
 
 class StageErrorReportingTests(unittest.TestCase):
+    def test_postgrest_error_code_is_reported_with_redaction(self):
+        error = HTTPError("https://example.invalid", 400, "Bad Request", None,
+                          io.BytesIO(json.dumps({
+                              "code": "23514",
+                              "message": "bad value for person@example.invalid 123e4567-e89b-12d3-a456-426614174000 token=secret-token",
+                          }).encode("utf-8")))
+        api = send_alerts.SupabaseAPI("https://example.invalid", "secret-key")
+        output, errors = io.StringIO(), __import__("collections").Counter()
+        with patch.object(send_alerts, "urlopen", side_effect=error):
+            result = send_alerts._run_stage(
+                "write_alert_log", lambda: api.request_json("POST", "/rest/v1/alert_log"), errors, output)
+        error.close()
+        self.assertIs(result, send_alerts._STAGE_FAILED)
+        self.assertIn("stage=write_alert_log error=ApiError status=400 pg_code=23514", output.getvalue())
+        self.assertIn("pg_message=bad value for [redacted] [redacted] token=[redacted]", output.getvalue())
+        self.assertNotIn("person@example.invalid", output.getvalue())
+        self.assertNotIn("secret-token", output.getvalue())
+        self.assertNotIn("secret-key", output.getvalue())
+
     def test_reports_auth_and_saved_place_exceptions_without_sensitive_details(self):
         class FailingAPI:
             def alert_preferences(self):
@@ -237,12 +256,13 @@ class StageErrorReportingTests(unittest.TestCase):
 
 
 class EndToEndSendSummaryTests(unittest.TestCase):
-    def _run_send_case(self, send_succeeds, api_key="re_test-resend-key"):
+    def _run_send_case(self, send_succeeds, api_key="re_test-resend-key", log_outcome="ok"):
         allowed_email = "alerts-recipient@example.invalid"
 
         class FakeSupabaseAPI:
             def __init__(self):
                 self.inserted_rows = []
+                self.events = []
 
             def alert_preferences(self):
                 return [{"user_id": "user-1", "unsubscribe_token": "test-token",
@@ -258,12 +278,19 @@ class EndToEndSendSummaryTests(unittest.TestCase):
                 return []
 
             def insert_alert_log(self, rows):
+                self.events.append("log")
                 self.inserted_rows.extend(rows)
+                if log_outcome == "error":
+                    raise RuntimeError("private database failure")
+                if log_outcome == "duplicate":
+                    return False
+                return True
 
         class FakeResendAPI:
             last_error_code = None
 
             def send(self, *args):
+                api.events.append("send")
                 if not send_succeeds:
                     self.last_error_code = "403:validation_error"
                 return send_succeeds
@@ -288,27 +315,49 @@ class EndToEndSendSummaryTests(unittest.TestCase):
             result = send_alerts.main(
                 env=env, root=root, now=datetime(2026, 1, 1, 9, tzinfo=timezone.utc),
                 api=api, mailer=mailer, out=output)
-        return result, output.getvalue(), api.inserted_rows
+        return result, output.getvalue(), api.inserted_rows, api.events
 
     def test_live_summary_after_successful_send(self):
-        result, output, inserted_rows = self._run_send_case(True)
+        result, output, inserted_rows, events = self._run_send_case(True)
         self.assertEqual(result, 0)
         self.assertIn("alerts: preferences=1 places=1 alerts=1 sent=1 accepted_alerts=1", output)
         self.assertIn("run_errors_by_stage=none", output)
         self.assertIn("send_from_domain=example.invalid api_key_prefix_ok=true", output)
         self.assertEqual(len(inserted_rows), 1)
+        self.assertEqual(events, ["log", "send"])
         for sensitive in ("alerts-recipient@example.invalid", "test-service-key", "re_test-resend-key", "test-token"):
             self.assertNotIn(sensitive, output)
 
     def test_live_summary_after_failed_send(self):
-        result, output, inserted_rows = self._run_send_case(False, "invalid-prefix-key")
+        result, output, inserted_rows, _events = self._run_send_case(False, "invalid-prefix-key")
         self.assertEqual(result, 0)
         self.assertIn("alerts: preferences=1 places=1 alerts=1 sent=0 accepted_alerts=0", output)
         self.assertIn("send_errors=1", output)
         self.assertIn("send_error_codes=403:validation_error x1", output)
         self.assertIn("send_from_domain=example.invalid api_key_prefix_ok=false", output)
         self.assertNotIn("invalid-prefix-key", output)
-        self.assertEqual(inserted_rows, [])
+        self.assertEqual(len(inserted_rows), 1)
+
+    def test_failed_log_write_blocks_send_and_counts_log_error(self):
+        result, output, _rows, events = self._run_send_case(True, log_outcome="error")
+        self.assertEqual(result, 0)
+        self.assertEqual(events, ["log"])
+        self.assertIn("sent=0 accepted_alerts=0", output)
+        self.assertIn("log_errors=1", output)
+        self.assertIn("run_error stage=write_alert_log error=RuntimeError", output)
+
+    def test_duplicate_log_write_skips_send(self):
+        result, output, _rows, events = self._run_send_case(True, log_outcome="duplicate")
+        self.assertEqual(result, 0)
+        self.assertEqual(events, ["log"])
+        self.assertIn("sent=0 accepted_alerts=0", output)
+        self.assertIn("duplicates=1", output)
+
+    def test_log_insert_has_all_log_values(self):
+        _result, _output, rows, _events = self._run_send_case(True)
+        self.assertEqual(set(rows[0]), {"user_id", "place_key", "kind", "local_date", "category", "aqi"})
+        self.assertEqual(rows[0]["kind"], "current")
+        self.assertEqual(rows[0]["local_date"], "2026-01-01")
 
     def test_unexpected_summary_error_reports_location_and_keeps_send_counts(self):
         original_formatter = send_alerts._format_alert_summary
@@ -322,7 +371,7 @@ class EndToEndSendSummaryTests(unittest.TestCase):
             return original_formatter(*args, **kwargs)
 
         with patch.object(send_alerts, "_format_alert_summary", side_effect=raise_summary_type_error):
-            result, output, _ = self._run_send_case(True)
+            result, output, _, _events = self._run_send_case(True)
         self.assertEqual(result, 0)
         self.assertRegex(output, r"run_error stage=unexpected error=TypeError status=none where=.*:\d+:raise_summary_type_error")
         self.assertIn("alerts: preferences=1 places=1 alerts=1 sent=1 accepted_alerts=1", output)

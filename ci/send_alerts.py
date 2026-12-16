@@ -51,7 +51,12 @@ ALERTS_USER_AGENT = "NaiAir-Alerts/1.0 (+https://naiair.co.ke)"
 
 
 class ApiError(Exception):
-    pass
+    def __init__(self, message: str, *, status: int | None = None,
+                 pg_code: str | None = None, pg_message: str | None = None):
+        super().__init__(message)
+        self.status = status
+        self.pg_code = pg_code
+        self.pg_message = pg_message
 
 
 def finite_number(value: Any) -> float | None:
@@ -183,8 +188,30 @@ def _run_stage(stage: str, action: Any, errors: Counter[str], out: Any) -> Any:
             cause = cause.__cause__
         if not isinstance(status, int):
             status = "none"
-        print(f"run_error stage={stage} error={type(error).__name__} status={status}", file=out)
+        pg_code = getattr(error, "pg_code", None)
+        pg_message = getattr(error, "pg_message", None)
+        if pg_code is None or pg_message is None:
+            cause = error.__cause__
+            while cause is not None and (pg_code is None or pg_message is None):
+                pg_code = pg_code or getattr(cause, "pg_code", None)
+                pg_message = pg_message or getattr(cause, "pg_message", None)
+                cause = cause.__cause__
+        has_postgrest_error = isinstance(error, ApiError) and error.status is not None
+        detail = (f" pg_code={_safe_error_text(pg_code, 80)} pg_message={_safe_error_text(pg_message, 120)}"
+                  if has_postgrest_error or pg_code is not None or pg_message is not None else "")
+        print(f"run_error stage={stage} error={type(error).__name__} status={status}{detail}", file=out)
         return _STAGE_FAILED
+
+
+def _safe_error_text(value: Any, limit: int) -> str:
+    if value is None:
+        return "none"
+    text = str(value)
+    text = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[redacted]", text, flags=re.I)
+    text = re.sub(r"\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b", "[redacted]", text, flags=re.I)
+    text = re.sub(r"(?i)\b(token|key|secret|authorization)\b\s*[:=]?\s*[^\s,;]+", r"\1=[redacted]", text)
+    text = re.sub(r"\b(?:sb_secret_[A-Za-z0-9_-]+|re_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]{20,})\b", "[redacted]", text)
+    return text[:limit].replace("\n", " ").replace("\r", " ")
 
 
 def _format_stage_errors(errors: Counter[str]) -> str:
@@ -318,7 +345,19 @@ class SupabaseAPI:
         try:
             with urlopen(request, timeout=self.timeout) as response:
                 raw = response.read()
-        except (HTTPError, URLError, TimeoutError, OSError) as error:
+        except HTTPError as error:
+            raw_error = error.read()
+            pg_code = pg_message = None
+            try:
+                details = json.loads(raw_error.decode("utf-8"))
+                if isinstance(details, dict):
+                    pg_code = details.get("code")
+                    pg_message = details.get("message")
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                pass
+            raise ApiError("Supabase request failed", status=error.code,
+                           pg_code=pg_code, pg_message=pg_message) from error
+        except (URLError, TimeoutError, OSError) as error:
             raise ApiError("Supabase request failed") from error
         if not raw:
             return None
@@ -351,7 +390,24 @@ class SupabaseAPI:
 
     def insert_alert_log(self, rows: list[dict[str, Any]]) -> None:
         if rows:
-            self.request_json("POST", "/rest/v1/alert_log", payload=rows, prefer="return=minimal")
+            if any(set(row) != set(rows[0]) for row in rows[1:]):
+                raise ValueError("alert_log rows must have identical keys")
+            for row in rows:
+                if row.get("kind") not in {"current", "forecast"}:
+                    raise ValueError("invalid alert_log kind")
+                if not isinstance(row.get("local_date"), str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["local_date"]):
+                    raise ValueError("invalid alert_log local_date")
+                try:
+                    date.fromisoformat(row["local_date"])
+                except ValueError as error:
+                    raise ValueError("invalid alert_log local_date") from error
+            try:
+                self.request_json("POST", "/rest/v1/alert_log", payload=rows, prefer="return=minimal")
+            except ApiError as error:
+                if error.pg_code == "23505":
+                    return False
+                raise
+            return True
 
 
 class ResendAPI:
@@ -671,6 +727,18 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
         if email_content is _STAGE_FAILED:
             continue
         unsubscribe_url, (text_body, html_body), subject = email_content
+        log_rows = [{"user_id": item["user_id"], "place_key": alert["place_key"],
+                     "kind": alert["kind"], "local_date": local_date.isoformat(),
+                     "category": alert["category"], "aqi": alert["aqi"]}
+                    for alert in item["alerts"]]
+        log_result = _run_stage("write_alert_log", lambda: api.insert_alert_log(log_rows),
+                                stage_errors, out)
+        if log_result is _STAGE_FAILED:
+            counts["log_errors"] += 1
+            continue
+        if log_result is False:
+            counts["duplicates"] += len(item["alerts"])
+            continue
         sent = _run_stage("send_email", lambda: mailer.send(
             env["ALERTS_FROM"], item["email"], subject,
             text_body, html_body, unsubscribe_url), stage_errors, out)
@@ -683,13 +751,6 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
             continue
         counts["sent"] += 1
         counts["accepted_alerts"] += len(item["alerts"])
-        log_rows = [{"user_id": item["user_id"], "place_key": alert["place_key"],
-                     "kind": alert["kind"], "local_date": local_date.isoformat()}
-                    for alert in item["alerts"]]
-        log_result = _run_stage("write_alert_log", lambda: api.insert_alert_log(log_rows),
-                                stage_errors, out)
-        if log_result is _STAGE_FAILED:
-            counts["log_errors"] += 1
     counts["run_errors_by_stage"] = _format_stage_errors(stage_errors)
     return counts, [], stage_errors
 
