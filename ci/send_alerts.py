@@ -530,9 +530,17 @@ def _read_inputs(root: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
 
 def _allowlist(env: dict[str, str]) -> set[str] | None:
     raw = env.get("ALERTS_ALLOWLIST")
-    if raw is None:
-        return None
-    return {address.strip().casefold() for address in raw.split(",") if address.strip()}
+    addresses = {address.strip().casefold() for address in (raw or "").split(",") if address.strip()}
+    return addresses or None
+
+
+def _test_min_aqi(env: dict[str, str]) -> str | None:
+    value = env.get("ALERTS_TEST_MIN_AQI", "").strip()
+    return value or None
+
+
+def _dry_run_enabled(env: dict[str, str]) -> bool:
+    return env.get("ALERTS_DRY_RUN", "").lower() != "false"
 
 
 def _build_email_for_item(item: dict[str, Any], env: dict[str, str]) -> tuple[str, tuple[str, str], str]:
@@ -555,7 +563,7 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
     if data_is_stale(stats.get("generated_at"), now):
         return {"stale": 1}, [], stage_errors
     allowlist = _allowlist(env)
-    test_quiet_hours_override = bool(env.get("ALERTS_TEST_MIN_AQI")) and bool(allowlist)
+    test_quiet_hours_override = bool(_test_min_aqi(env)) and bool(allowlist)
     if is_quiet_hours(now) and not test_quiet_hours_override:
         return {"quiet_hours": 1}, [], stage_errors
     local_date = now.astimezone(NAIROBI).date()
@@ -605,7 +613,7 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
                     counts["users_by_threshold"][category] += 1
                     break
         threshold = effective_threshold(preference.get("threshold"), email, allowlist,
-                                        env.get("ALERTS_TEST_MIN_AQI"))
+                                        _test_min_aqi(env))
         if threshold is None:
             continue
         alerts = []
@@ -651,7 +659,7 @@ def _run(env: dict[str, str], root: Path, now: datetime, api: SupabaseAPI,
         counts["capped"] = len(queue) - MAX_EMAILS_PER_RUN
         counts["alerts"] -= sum(len(item["alerts"]) for item in queue[MAX_EMAILS_PER_RUN:])
         queue = queue[:MAX_EMAILS_PER_RUN]
-    dry_run = env.get("ALERTS_DRY_RUN", "true").strip().lower() != "false"
+    dry_run = _dry_run_enabled(env)
     if dry_run:
         counts["run_errors_by_stage"] = _format_stage_errors(stage_errors)
         return counts, [item["user_id"] for item in queue], stage_errors
@@ -690,18 +698,23 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
          api: SupabaseAPI | None = None, mailer: ResendAPI | None = None, out: Any = None) -> int:
     env = dict(os.environ if env is None else env)
     out = out or sys.stdout
+    allowlist = _allowlist(env)
+    test_min_aqi = _test_min_aqi(env)
+    dry_run = _dry_run_enabled(env)
+    allowlist_label = f"{len(allowlist)} addresses" if allowlist else "<none>"
+    test_mode = bool(test_min_aqi and allowlist)
+    print(f"config: allowlist={allowlist_label} test_mode={'on' if test_mode else 'off'} "
+          f"dry_run={str(dry_run).lower()}", file=out)
     if any(not env.get(name) for name in REQUIRED_ENV):
         return 0
-    if env.get("ALERTS_TEST_MIN_AQI") and not _allowlist(env):
+    if test_min_aqi and not allowlist:
         print("test mode ignored: no allowlist", file=out)
     env["APP_URL"] = (env.get("APP_URL") or "https://www.naiair.co.ke").rstrip("/") or "https://www.naiair.co.ke"
     now = now or datetime.now(timezone.utc)
     progress: dict[str, Any] = {}
     counts: dict[str, Any] | None = None
     try:
-        test_quiet_hours_override = (is_quiet_hours(now)
-                                     and bool(env.get("ALERTS_TEST_MIN_AQI"))
-                                     and bool(_allowlist(env)))
+        test_quiet_hours_override = is_quiet_hours(now) and test_mode
         api = api or SupabaseAPI(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
         mailer = mailer or ResendAPI(env["RESEND_API_KEY"])
         counts, dry_run_ids, stage_errors = _run(env, root, now, api, mailer, out, progress)
@@ -716,7 +729,7 @@ def main(env: dict[str, str] | None = None, root: Path = ROOT, now: datetime | N
         if counts.get("quiet_hours"):
             print("alerts: quiet_hours=1", file=out)
             return 0
-        if env.get("ALERTS_DRY_RUN", "true").strip().lower() != "false":
+        if dry_run:
             print(_format_alert_summary(counts, True, len(dry_run_ids)), file=out)
             return 0
         from_address = parseaddr(env.get("ALERTS_FROM", ""))[1]

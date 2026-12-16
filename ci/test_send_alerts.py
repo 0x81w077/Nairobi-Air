@@ -39,6 +39,37 @@ class AppUrlTests(unittest.TestCase):
                          "https://www.naiair.co.ke")
 
 
+class RunConfigurationTests(unittest.TestCase):
+    def test_empty_and_separator_only_allowlists_mean_no_restriction(self):
+        for value in (None, "", "   ", " , , "):
+            with self.subTest(value=value):
+                self.assertIsNone(send_alerts._allowlist({"ALERTS_ALLOWLIST": value} if value is not None else {}))
+
+    def test_allowlist_parses_and_normalizes_addresses(self):
+        self.assertEqual(send_alerts._allowlist({"ALERTS_ALLOWLIST": "a@x.com, b@y.com"}),
+                         {"a@x.com", "b@y.com"})
+
+    def test_empty_test_min_aqi_is_unset_and_does_not_override_quiet_hours(self):
+        self.assertIsNone(send_alerts._test_min_aqi({"ALERTS_TEST_MIN_AQI": ""}))
+        self.assertIsNone(send_alerts._test_min_aqi({"ALERTS_TEST_MIN_AQI": "   "}))
+        self.assertEqual(send_alerts.effective_threshold("unhealthy", "a@x.com",
+                                                        {"a@x.com"},
+                                                        send_alerts._test_min_aqi({"ALERTS_TEST_MIN_AQI": ""})), 151)
+
+        result, output, api_called = TestModeTests()._run_quiet_hours_case("", "allowed@example.invalid")
+        self.assertEqual(result, 0)
+        self.assertFalse(api_called)
+        self.assertIn("alerts: quiet_hours=1", output)
+        self.assertNotIn("test mode: quiet hours ignored", output)
+
+    def test_dry_run_defaults_to_true_and_only_false_turns_it_off(self):
+        for env in ({}, {"ALERTS_DRY_RUN": ""}, {"ALERTS_DRY_RUN": "   "}):
+            with self.subTest(env=env):
+                self.assertTrue(send_alerts._dry_run_enabled(env))
+        self.assertFalse(send_alerts._dry_run_enabled({"ALERTS_DRY_RUN": "FALSE"}))
+        self.assertTrue(send_alerts._dry_run_enabled({"ALERTS_DRY_RUN": " false "}))
+
+
 class SupabaseHeaderTests(unittest.TestCase):
     def test_new_secret_key_uses_apikey_only(self):
         headers = send_alerts.build_supabase_headers("sb_secret_test_value")
@@ -332,6 +363,8 @@ class TestModeTests(unittest.TestCase):
     def test_allowlisted_test_mode_ignores_quiet_hours_once(self):
         result, output, api_called = self._run_quiet_hours_case("70", "allowed@example.invalid")
         self.assertEqual(result, 0)
+        self.assertIn("config: allowlist=1 addresses test_mode=on dry_run=true", output)
+        self.assertNotIn("allowed@example.invalid", output)
         self.assertEqual(output.count("test mode: quiet hours ignored"), 1)
         self.assertIn("dry_run:", output)
         self.assertTrue(api_called)
@@ -453,7 +486,9 @@ class AlertLogicTests(unittest.TestCase):
             result = send_alerts.main(env=env, root=root,
                                       now=datetime(2026, 1, 1, tzinfo=timezone.utc), out=output)
         self.assertEqual(result, 0)
-        self.assertEqual(output.getvalue(), "stale data, skipping\n")
+        self.assertEqual(output.getvalue(),
+                         "config: allowlist=<none> test_mode=off dry_run=true\n"
+                         "stale data, skipping\n")
 
 
 if __name__ == "__main__":
